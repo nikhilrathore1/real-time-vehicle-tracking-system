@@ -113,7 +113,7 @@ export function AdminLogin() {
           )}
 
           <div className="mt-4 text-center">
-            <p className="text-xs text-muted-foreground">For transport authority personnel only</p>
+            <p className="text-xs text-muted-foreground">Demo dashboard with sample data. Use the example credentials below.</p>
             <p className="text-xs text-muted-foreground mt-1">Demo: admin@vehicletracker.com / admin123</p>
           </div>
         </CardContent>

@@ -1,5 +1,6 @@
 "use client"
 
+import type { RouteData } from "./route-management"
 import { useState } from "react"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -59,7 +60,35 @@ const mockBuses: BusData[] = [
   },
 ]
 
-export function BusManagement() {
+export function BusManagement({ routes }: { routes: RouteData[] }) {
+  const [editing, setEditing] = useState<BusData | null>(null)
+  const [error, setError] = useState("")
+
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const number = String(data.get("busNumber")).trim().toUpperCase()
+    const driver = String(data.get("driver")).trim()
+    if (!number || !driver || !data.get("route")) return setError("Complete all bus details.")
+    if (buses.some((bus) => bus.number === number && bus.id !== editing?.id)) {
+      return setError("This bus number already exists.")
+    }
+    const row: BusData = {
+      id: editing?.id ?? crypto.randomUUID(),
+      number, driver,
+      route: `Route ${data.get("route")}`,
+      capacity: Number(data.get("capacity")),
+      status: editing?.status ?? "offline",
+      location: editing?.location ?? "Depot",
+      passengers: editing?.passengers ?? 0,
+      fuel: editing?.fuel ?? 0,
+    }
+    setBuses(editing ? buses.map((bus) => bus.id === row.id ? row : bus) : [row, ...buses])
+    setEditing(null)
+    setSearchTerm("")
+    setIsAddDialogOpen(false)
+  }
+
   const [buses, setBuses] = useState<BusData[]>(mockBuses)
   const [searchTerm, setSearchTerm] = useState("")
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -91,45 +120,44 @@ export function BusManagement() {
           <h2 className="text-2xl font-bold">Fleet Management</h2>
           <p className="text-muted-foreground">Monitor and manage your bus fleet</p>
         </div>
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <Dialog open={isAddDialogOpen} onOpenChange={(open) => { setError(""); setEditing(null); setIsAddDialogOpen(open) }}>
           <DialogTrigger asChild>
             <Button className="gap-2">
               <Plus className="h-4 w-4" />
               Add Bus
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Add New Bus</DialogTitle>
+              <DialogTitle>{editing ? "Edit Bus" : "Add New Bus"}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <form className="space-y-4" onSubmit={save}>
               <div className="space-y-2">
                 <Label htmlFor="busNumber">Bus Number</Label>
-                <Input id="busNumber" placeholder="KA-01-AB-1234" />
+                <Input id="busNumber" name="busNumber" required defaultValue={editing?.number} placeholder="KA-01-AB-1234" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="route">Assigned Route</Label>
-                <Select>
-                  <SelectTrigger>
+                <Select name="route" required defaultValue={editing?.route.replace("Route ", "")}>
+                  <SelectTrigger id="route">
                     <SelectValue placeholder="Select route" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="15A">Route 15A</SelectItem>
-                    <SelectItem value="22B">Route 22B</SelectItem>
-                    <SelectItem value="8C">Route 8C</SelectItem>
+                    {routes.map(({ code }) => <SelectItem key={code} value={code}>Route {code}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="capacity">Capacity</Label>
-                <Input id="capacity" type="number" placeholder="45" />
+                <Input id="capacity" name="capacity" required min={Math.max(1, editing?.passengers ?? 1)} defaultValue={editing?.capacity} type="number" placeholder="45" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="driver">Driver Name</Label>
-                <Input id="driver" placeholder="Driver name" />
+                <Input id="driver" name="driver" required defaultValue={editing?.driver} placeholder="Driver name" />
               </div>
-              <Button className="w-full">Add Bus</Button>
-            </div>
+              {error && <p role="alert">{error}</p>}
+              <Button type="submit" className="w-full">{editing ? "Save Bus" : "Add Bus"}</Button>
+            </form>
           </DialogContent>
         </Dialog>
       </div>
@@ -190,7 +218,8 @@ export function BusManagement() {
                   </TableCell>
                   <TableCell>{bus.driver}</TableCell>
                   <TableCell>
-                    <Button variant="ghost" size="sm">
+                    <Button variant="ghost" size="sm" aria-label={`Edit bus ${bus.number}`}
+                      onClick={() => { setEditing(bus); setError(""); setIsAddDialogOpen(true) }}>
                       <Settings className="h-4 w-4" />
                     </Button>
                   </TableCell>

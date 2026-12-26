@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -7,25 +8,13 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
 import { ArrowRight, MapPin, Clock, IndianRupee, RouteIcon, Accessibility } from "lucide-react"
-import { findRoutesBetweenStops, type Route } from "@/lib/route-data"
+import { findRoutesBetweenStops } from "@/lib/route-data"
 
 export function RoutePlanner() {
   const [fromStop, setFromStop] = useState("")
   const [toStop, setToStop] = useState("")
-  const [routes, setRoutes] = useState<Route[]>([])
-  const [isSearching, setIsSearching] = useState(false)
-
-  const handleSearch = async () => {
-    if (!fromStop.trim() || !toStop.trim()) return
-
-    setIsSearching(true)
-    // Simulate API delay
-    await new Promise((resolve) => setTimeout(resolve, 500))
-
-    const foundRoutes = findRoutesBetweenStops(fromStop, toStop)
-    setRoutes(foundRoutes)
-    setIsSearching(false)
-  }
+  const [searched, setSearched] = useState(false)
+  const routes = searched ? findRoutesBetweenStops(fromStop, toStop) : []
 
   const getRouteTypeColor = (type: string) => {
     switch (type) {
@@ -53,7 +42,7 @@ export function RoutePlanner() {
             <Input
               placeholder="From (starting point)"
               value={fromStop}
-              onChange={(e) => setFromStop(e.target.value)}
+              onChange={(e) => { setFromStop(e.target.value); setSearched(false) }}
               className="pl-10"
             />
           </div>
@@ -62,14 +51,14 @@ export function RoutePlanner() {
             <Input
               placeholder="To (destination)"
               value={toStop}
-              onChange={(e) => setToStop(e.target.value)}
+              onChange={(e) => { setToStop(e.target.value); setSearched(false) }}
               className="pl-10"
             />
           </div>
         </div>
 
-        <Button onClick={handleSearch} className="w-full" disabled={isSearching || !fromStop.trim() || !toStop.trim()}>
-          {isSearching ? "Searching..." : "Find Routes"}
+        <Button onClick={() => setSearched(true)} className="w-full" disabled={!fromStop.trim() || !toStop.trim()}>
+          Find Routes
           <ArrowRight className="h-4 w-4 ml-2" />
         </Button>
 
@@ -123,12 +112,12 @@ export function RoutePlanner() {
                   </div>
                 </div>
 
-                <div className="flex gap-2 mt-3">
-                  <Button size="sm" variant="outline" className="flex-1 bg-transparent">
-                    View Details
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <Button size="sm" variant="outline" className="flex-1 bg-transparent" asChild>
+                    <Link href={`/routes?route=${route.id}#details`}>View Details</Link>
                   </Button>
-                  <Button size="sm" className="flex-1">
-                    Track Live
+                  <Button size="sm" className="flex-1" asChild>
+                    <Link href={`/live-tracking?route=${route.id}`}>Track Live</Link>
                   </Button>
                 </div>
               </div>
@@ -136,7 +125,7 @@ export function RoutePlanner() {
           </div>
         )}
 
-        {routes.length === 0 && fromStop && toStop && !isSearching && (
+        {searched && routes.length === 0 && (
           <div className="text-center py-6 text-muted-foreground">
             <RouteIcon className="h-8 w-8 mx-auto mb-2 opacity-50" />
             <p className="text-sm">No direct routes found</p>

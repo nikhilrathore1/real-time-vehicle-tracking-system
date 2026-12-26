@@ -24,6 +24,7 @@ export function RealTimeUpdates({ onBusUpdate, onRouteDisruption }: RealTimeUpda
       onBusUpdate?.(data)
     })
 
+    const unsubscribeStatus = subscribe("busStatusChange", (data) => onBusUpdate?.(data))
     const unsubscribeDisruption = subscribe("routeDisruption", (data) => {
       onRouteDisruption?.(data)
     })
@@ -31,6 +32,7 @@ export function RealTimeUpdates({ onBusUpdate, onRouteDisruption }: RealTimeUpda
     return () => {
       unsubscribeBusUpdate()
       unsubscribeDisruption()
+      unsubscribeStatus()
     }
   }, [subscribe, onBusUpdate, onRouteDisruption])
 
@@ -70,7 +72,7 @@ export function RealTimeUpdates({ onBusUpdate, onRouteDisruption }: RealTimeUpda
             )}
             {updateCount > 0 && <span>{updateCount} updates received</span>}
           </div>
-          <Button size="sm" variant="ghost" className="h-6 px-2">
+          <Button size="sm" variant="ghost" className="h-6 px-2" aria-label="Refresh positions" onClick={() => onBusUpdate?.(null)}>
             <RefreshCw className="h-3 w-3" />
           </Button>
         </div>

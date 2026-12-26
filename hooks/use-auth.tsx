@@ -3,7 +3,7 @@
 import type React from "react"
 
 import { useState, useEffect, createContext, useContext } from "react"
-import { type AuthState, authenticate, logout } from "@/lib/auth"
+import { type AuthState, authenticate, mockUsers } from "@/lib/auth"
 
 const AuthContext = createContext<{
   auth: AuthState
@@ -19,17 +19,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   })
 
   useEffect(() => {
-    // Check for existing auth token
-    const token = localStorage.getItem("auth_token")
-    if (token) {
-      // In production, validate token with server
-      setAuth({
-        user: JSON.parse(localStorage.getItem("auth_user") || "null"),
-        isAuthenticated: true,
-        isLoading: false,
-      })
-    } else {
-      setAuth((prev) => ({ ...prev, isLoading: false }))
+    // Demo only. Never restore arbitrary privileges from browser storage.
+    try {
+      const saved = JSON.parse(localStorage.getItem("auth_user") || "null")
+      const user = localStorage.getItem("auth_token") === "mock_token"
+        ? mockUsers.find((entry) => entry.id === saved?.id && entry.email === saved?.email)
+        : undefined
+      setAuth({ user: user ?? null, isAuthenticated: Boolean(user), isLoading: false })
+    } catch {
+      setAuth({ user: null, isAuthenticated: false, isLoading: false })
     }
   }, [])
 
@@ -57,9 +55,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const handleLogout = async (): Promise<void> => {
-    await logout()
-    localStorage.removeItem("auth_token")
-    localStorage.removeItem("auth_user")
+    try {
+      localStorage.removeItem("auth_token")
+      localStorage.removeItem("auth_user")
+    } catch {
+      // Still clear in-memory demo state when storage is blocked.
+    }
     setAuth({
       user: null,
       isAuthenticated: false,

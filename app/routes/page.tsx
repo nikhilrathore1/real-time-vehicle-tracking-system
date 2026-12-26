@@ -1,20 +1,18 @@
 "use client"
 
 import { useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { Navbar } from "@/components/navbar"
 import { RouteSearch } from "@/components/route-search"
 import { RouteDetails } from "@/components/route-details"
 import { RouteMap } from "@/components/route-map"
 import { RouteScheduleComponent } from "@/components/route-schedule"
 import { StopDetails } from "@/components/stop-details"
-import { getRouteById } from "@/lib/route-data"
+import { getRouteById, mockRoutes, type Route } from "@/lib/route-data"
 
 export default function RoutesPage() {
-  const [selectedRouteId, setSelectedRouteId] = useState<string>("45A")
-  const [selectedStopId, setSelectedStopId] = useState<string | null>(null)
-
-  const selectedRoute = getRouteById(selectedRouteId)
-  const selectedStop = selectedRoute?.stops.find((stop) => stop.id === selectedStopId)
+  const params = useSearchParams()
+  const route = getRouteById(params.get("route") ?? "") ?? mockRoutes[0]
 
   return (
     <div className="min-h-screen bg-background">
@@ -28,25 +26,26 @@ export default function RoutesPage() {
 
           <RouteSearch />
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <div className="space-y-6">
-              {selectedRoute && <RouteDetails />}
-              {selectedRoute && <RouteScheduleComponent route={selectedRoute} />}
-            </div>
-            <div className="space-y-6">
-              <RouteMap />
-              {selectedStop && (
-                <StopDetails
-                  stop={selectedStop}
-                  onNavigate={() => console.log("Navigate to stop")}
-                  onSetAlert={() => console.log("Set alert for stop")}
-                  onAddFavorite={() => console.log("Add stop to favorites")}
-                />
-              )}
-            </div>
-          </div>
+          <RouteOverview key={route.id} route={route} />
         </div>
       </main>
+    </div>
+  )
+}
+
+function RouteOverview({ route }: { route: Route }) {
+  const [stopId, selectStop] = useState<string | null>(null)
+  const stop = route.stops.find((item) => item.id === stopId)
+  return (
+    <div id="details" className="grid grid-cols-1 lg:grid-cols-2 gap-6 scroll-mt-20">
+      <div className="space-y-6">
+        <RouteDetails route={route} selectedStop={stopId} onSelect={selectStop} />
+        <RouteScheduleComponent route={route} />
+      </div>
+      <div className="space-y-6">
+        <RouteMap route={route} selectedStop={stopId} onSelect={selectStop} />
+        {stop && <StopDetails key={stop.id} stop={stop} />}
+      </div>
     </div>
   )
 }

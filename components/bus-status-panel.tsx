@@ -2,36 +2,12 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
-import { Bus, Users, AlertTriangle } from "lucide-react"
+import { Bus, Users } from "lucide-react"
 
-const activeBuses = [
-  {
-    id: "MH12AB1234",
-    route: "45A",
-    status: "running",
-    occupancy: "medium",
-    delay: 0,
-    nextStop: "City Center",
-  },
-  {
-    id: "MH12CD5678",
-    route: "12B",
-    status: "delayed",
-    occupancy: "high",
-    delay: 8,
-    nextStop: "Railway Station",
-  },
-  {
-    id: "MH12EF9012",
-    route: "78C",
-    status: "running",
-    occupancy: "low",
-    delay: 0,
-    nextStop: "University Gate",
-  },
-]
+import { getRouteById } from "@/lib/route-data"
+import type { BusPosition } from "@/lib/real-time-api"
 
-export function BusStatusPanel() {
+export function BusStatusPanel({ buses }: { buses: BusPosition[] }) {
   const getStatusColor = (status: string) => {
     switch (status) {
       case "running":
@@ -67,12 +43,12 @@ export function BusStatusPanel() {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {activeBuses.map((bus) => (
-          <div key={bus.id} className="p-3 rounded-lg border border-border hover:bg-muted/50 transition-colors">
+        {buses.map((bus) => (
+          <div key={bus.busId} className="p-3 rounded-lg border border-border hover:bg-muted/50 transition-colors">
             <div className="flex items-start justify-between mb-2">
               <div>
-                <div className="font-medium text-sm">{bus.id}</div>
-                <div className="text-xs text-muted-foreground">Route {bus.route}</div>
+                <div className="font-medium text-sm">{bus.busId}</div>
+                <div className="text-xs text-muted-foreground">Route {bus.routeId}</div>
               </div>
               <Badge className={getStatusColor(bus.status)}>{bus.status}</Badge>
             </div>
@@ -80,7 +56,7 @@ export function BusStatusPanel() {
             <div className="space-y-1 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Next Stop:</span>
-                <span className="font-medium">{bus.nextStop}</span>
+                <span className="font-medium">{getRouteById(bus.routeId)?.stops.find((stop) => stop.id === bus.nextStopId)?.name ?? bus.nextStopId}</span>
               </div>
 
               <div className="flex items-center justify-between">
@@ -91,15 +67,10 @@ export function BusStatusPanel() {
                 </div>
               </div>
 
-              {bus.delay > 0 && (
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">Delay:</span>
-                  <div className="flex items-center gap-1 text-yellow-600">
-                    <AlertTriangle className="h-3 w-3" />
-                    <span>{bus.delay} min</span>
-                  </div>
-                </div>
-              )}
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">Speed:</span>
+                <span>{bus.speed} km/h</span>
+              </div>
             </div>
           </div>
         ))}

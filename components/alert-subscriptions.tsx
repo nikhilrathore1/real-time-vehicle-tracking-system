@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Bell, MapPin, Trash2, Plus } from "lucide-react"
 
-const subscriptions = [
+import { useState } from "react"
+import { mockRoutes } from "@/lib/route-data"
+
+const samples = [
   {
     id: 1,
     type: "stop",
@@ -30,6 +33,19 @@ const subscriptions = [
 ]
 
 export function AlertSubscriptions() {
+  const [subscriptions, setSubscriptions] = useState(samples)
+  const [adding, setAdding] = useState(false)
+  const [routeId, setRouteId] = useState(mockRoutes[0].id)
+
+  function add() {
+    const name = `Route ${routeId} Disruptions`
+    if (!subscriptions.some((item) => item.name === name)) {
+      setSubscriptions([...subscriptions, { id: Date.now(), name, type: "route",
+        description: "All delays and cancellations", active: true }])
+    }
+    setAdding(false)
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -38,19 +54,30 @@ export function AlertSubscriptions() {
             <Bell className="h-5 w-5 text-primary" />
             Alert Subscriptions
           </div>
-          <Button size="sm">
+          <Button size="sm" aria-expanded={adding} onClick={() => setAdding(!adding)}>
             <Plus className="h-4 w-4 mr-1" />
             Add Alert
           </Button>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
+        {adding && (
+          <div className="flex gap-2 items-center">
+            <select className="border bg-background rounded p-1" aria-label="Route for alerts"
+              value={routeId} onChange={(e) => setRouteId(e.target.value)}>
+              {mockRoutes.map((route) => <option key={route.id} value={route.id}>{route.id}</option>)}
+            </select>
+            <Button size="sm" onClick={add} disabled={subscriptions.some((item) => item.name === `Route ${routeId} Disruptions`)}>
+              Add delay alerts
+            </Button>
+          </div>
+        )}
         {subscriptions.map((subscription) => (
           <div
             key={subscription.id}
             className="p-3 rounded-lg border border-border hover:bg-muted/50 transition-colors"
           >
-            <div className="flex items-start justify-between mb-2">
+            <div className="flex flex-wrap gap-2 items-start justify-between mb-2">
               <div className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-muted-foreground" />
                 <div>
@@ -62,7 +89,8 @@ export function AlertSubscriptions() {
                 <Badge variant={subscription.active ? "default" : "secondary"}>
                   {subscription.active ? "Active" : "Paused"}
                 </Badge>
-                <Button size="sm" variant="ghost">
+                <Button size="sm" variant="ghost" aria-label={`Remove ${subscription.name}`}
+                  onClick={() => setSubscriptions(subscriptions.filter((item) => item.id !== subscription.id))}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>

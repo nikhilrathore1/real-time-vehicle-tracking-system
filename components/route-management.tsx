@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Plus, Search, MapPin, Clock, Users, Edit } from "lucide-react"
 
-interface RouteData {
+export interface RouteData {
+  description?: string
   id: string
   name: string
   code: string
@@ -23,7 +24,7 @@ interface RouteData {
   status: "active" | "suspended" | "maintenance"
 }
 
-const mockRoutes: RouteData[] = [
+export const mockRoutes: RouteData[] = [
   {
     id: "1",
     name: "City Center - Airport",
@@ -59,8 +60,38 @@ const mockRoutes: RouteData[] = [
   },
 ]
 
-export function RouteManagement() {
-  const [routes, setRoutes] = useState<RouteData[]>(mockRoutes)
+export function RouteManagement({ routes, setRoutes }: {
+  routes: RouteData[]
+  setRoutes: (next: RouteData[]) => void
+}) {
+  const [editing, setEditing] = useState<RouteData | null>(null)
+  const [error, setError] = useState("")
+
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const code = String(data.get("routeCode")).trim().toUpperCase()
+    const name = String(data.get("routeName")).trim()
+    if (!code || !name) return setError("Enter a route name and code.")
+    if (routes.some((route) => route.code === code && route.id !== editing?.id)) {
+      return setError("This route code already exists.")
+    }
+    const row: RouteData = {
+      id: editing?.id ?? crypto.randomUUID(),
+      code, name,
+      description: String(data.get("routeDescription")).trim(),
+      distance: `${data.get("distance")} km`,
+      duration: `${data.get("duration")} min`,
+      frequency: `Every ${data.get("frequency")} min`,
+      stops: editing?.stops ?? 0,
+      activeBuses: editing?.activeBuses ?? 0,
+      status: editing?.status ?? "active",
+    }
+    setRoutes(editing ? routes.map((route) => route.id === row.id ? row : route) : [row, ...routes])
+    setIsAddDialogOpen(false)
+    setEditing(null)
+    setSearchTerm("")
+  }
   const [searchTerm, setSearchTerm] = useState("")
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
 
@@ -90,48 +121,49 @@ export function RouteManagement() {
           <h2 className="text-2xl font-bold">Route Management</h2>
           <p className="text-muted-foreground">Manage bus routes and schedules</p>
         </div>
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <Dialog open={isAddDialogOpen} onOpenChange={(open) => { setError(""); setEditing(null); setIsAddDialogOpen(open) }}>
           <DialogTrigger asChild>
             <Button className="gap-2">
               <Plus className="h-4 w-4" />
               Add Route
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl">
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
-              <DialogTitle>Add New Route</DialogTitle>
+              <DialogTitle>{editing ? "Edit Route" : "Add New Route"}</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <form className="space-y-4" onSubmit={save}>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="routeName">Route Name</Label>
-                  <Input id="routeName" placeholder="City Center - Airport" />
+                  <Input id="routeName" name="routeName" required defaultValue={editing?.name} placeholder="City Center - Airport" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="routeCode">Route Code</Label>
-                  <Input id="routeCode" placeholder="15A" />
+                  <Input id="routeCode" name="routeCode" required readOnly={!!editing} defaultValue={editing?.code} placeholder="15A" />
                 </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="routeDescription">Description</Label>
-                <Textarea id="routeDescription" placeholder="Route description and key landmarks" />
+                <Textarea id="routeDescription" name="routeDescription" defaultValue={editing?.description} placeholder="Route description and key landmarks" />
               </div>
               <div className="grid grid-cols-3 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="distance">Distance (km)</Label>
-                  <Input id="distance" type="number" placeholder="18.5" />
+                  <Input id="distance" name="distance" min="0.1" step="0.1" required defaultValue={editing?.distance.split(" ")[0]} type="number" placeholder="18.5" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="duration">Duration (min)</Label>
-                  <Input id="duration" type="number" placeholder="45" />
+                  <Input id="duration" name="duration" min="1" required defaultValue={editing?.duration.split(" ")[0]} type="number" placeholder="45" />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="frequency">Frequency (min)</Label>
-                  <Input id="frequency" type="number" placeholder="10" />
+                  <Input id="frequency" name="frequency" min="1" required defaultValue={editing?.frequency.split(" ")[1]} type="number" placeholder="10" />
                 </div>
               </div>
-              <Button className="w-full">Create Route</Button>
-            </div>
+              {error && <p role="alert">{error}</p>}
+              <Button type="submit" className="w-full">{editing ? "Save Route" : "Create Route"}</Button>
+            </form>
           </DialogContent>
         </Dialog>
       </div>
@@ -196,7 +228,8 @@ export function RouteManagement() {
                     <Badge className={getStatusColor(route.status)}>{route.status}</Badge>
                   </TableCell>
                   <TableCell>
-                    <Button variant="ghost" size="sm">
+                    <Button variant="ghost" size="sm" aria-label={`Edit route ${route.code}`}
+                      onClick={() => { setEditing(route); setError(""); setIsAddDialogOpen(true) }}>
                       <Edit className="h-4 w-4" />
                     </Button>
                   </TableCell>

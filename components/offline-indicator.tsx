@@ -8,26 +8,21 @@ export function OfflineIndicator() {
   const [showIndicator, setShowIndicator] = useState(false)
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
     const updateOnlineStatus = () => {
-      const online = navigator.onLine
-      setIsOnline(online)
-
-      if (!online) {
-        setShowIndicator(true)
-      } else {
-        // Show "back online" briefly then hide
-        setShowIndicator(true)
-        setTimeout(() => setShowIndicator(false), 3000)
-      }
+      clearTimeout(timer)
+      setIsOnline(navigator.onLine)
+      setShowIndicator(true)
+      if (navigator.onLine) timer = setTimeout(() => setShowIndicator(false), 3000)
     }
 
-    // Initial check
-    updateOnlineStatus()
+    if (!navigator.onLine) updateOnlineStatus()
 
     window.addEventListener("online", updateOnlineStatus)
     window.addEventListener("offline", updateOnlineStatus)
 
     return () => {
+      clearTimeout(timer)
       window.removeEventListener("online", updateOnlineStatus)
       window.removeEventListener("offline", updateOnlineStatus)
     }
@@ -36,7 +31,7 @@ export function OfflineIndicator() {
   if (!showIndicator) return null
 
   return (
-    <div className="fixed top-20 left-1/2 transform -translate-x-1/2 z-50">
+    <div className="pointer-events-none fixed top-20 left-1/2 transform -translate-x-1/2 z-50">
       <div
         className={`px-4 py-2 rounded-full shadow-xl border-2 backdrop-blur-none ${
           isOnline ? "bg-green-600 text-white border-green-700" : "bg-red-600 text-white border-red-700"

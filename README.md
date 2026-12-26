@@ -1,6 +1,6 @@
 # 🚌 Real-Time Vehicle Tracking System
 
-A Progressive Web App for tracking city buses in real time — live map positions, ETA predictions, route planning, service alerts, and an admin dashboard. Built with Next.js 14, TypeScript, and Leaflet, and installable on mobile with full offline support.
+A Next.js demo of bus tracking, route search and schedule planning with TypeScript and Leaflet. The default fleet uses simulated Pune data. No backend is required for the demo.
 
 <p align="left">
   <img src="https://img.shields.io/badge/Next.js-14-000000?style=flat&logo=nextdotjs&logoColor=white" alt="Next.js">
@@ -17,21 +17,14 @@ A Progressive Web App for tracking city buses in real time — live map position
 
 ## ✨ Features
 
-- **Live bus tracking** — real-time vehicle positions on an interactive Leaflet map with marker clustering.
-- **ETA predictions** — estimated arrival times for each stop, updated continuously.
-- **Route planning & search** — browse routes, view stops, schedules, fares, and plan trips.
-- **Service alerts & notifications** — push notifications and an in-app alert history for delays and disruptions.
-- **Admin dashboard** — manage buses and routes, view analytics, and post system alerts.
-- **Installable PWA** — add to home screen, works offline via a service worker, with an offline indicator.
-- **Responsive & themed** — mobile-first UI built with Tailwind CSS and Radix UI, light/dark support.
+- Browse three sample routes, search stops, plan direct trips in the scheduled direction and check departures in Indian Standard Time.
+- Open a specific route or use the live map to see the simulated fleet. Route and stop favorites stay in this browser.
+- Try the admin dashboard with the example credentials on the login screen. Changes are in memory and reset when you leave. The dashboard uses separate example records.
+- In production builds the service worker caches the home page, routes and offline fallback. Open the site online once before going offline. Map tiles and live feeds need a connection.
+- Notification preferences are local. The sample subscription list and history reset on leaving the page. Web Push requires configuration.
 
-## 🖼️ Screenshots
-
-> Add a few screenshots so visitors can see the app at a glance. Drop images into a `docs/` folder and reference them here.
-
-| Home / Map | Route Details | Admin Dashboard |
-|------------|---------------|-----------------|
-| _add screenshot_ | _add screenshot_ | _add screenshot_ |
+**Demo limits**
+The client-side admin login is for sample data only. Use server-side authentication, authorization and persistence before connecting operational or personal data. A push delivery server is not included.
 
 ## 🛠️ Tech Stack
 
@@ -80,26 +73,24 @@ Open [http://localhost:3000](http://localhost:3000) to see the app.
 | `pnpm dev` | Start the development server |
 | `pnpm build` | Build for production |
 | `pnpm start` | Run the production build |
-| `pnpm lint` | Run ESLint |
+| `pnpm typecheck` | Check TypeScript without emitting files |
+| `pnpm test` | Test route planning, schedules, sample positions and API responses |
 
 ## 🔐 Environment Variables
 
-Copy `.env.example` to `.env.local` and fill in:
+Copy `.env.example` to `.env.local` if using an external feed. Public variables are bundled into the browser. Never include private keys.
 
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Optional | Public VAPID key used for Web Push notifications. Leave blank to disable push. |
+| `NEXT_PUBLIC_TRACKING_API_URL` | Optional | Public API base URL ending in `/api`. Leave blank to simulate positions, alerts and ETAs. |
+| `NEXT_PUBLIC_TRACKING_WS_URL` | Optional | WebSocket URL for position refresh events when an API is configured. |
+
+The client expects arrays at `/positions`, `/positions/route/{id}`, `/eta/stop/{id}`, `/eta/route/{id}` and `/alerts`. The single-bus path `/positions/bus/{id}` returns one object. See `lib/real-time-api.ts` for data shapes. Invalid or unavailable feeds produce errors instead of switching to simulated data.
 
 ## ☁️ Deployment
 
-The easiest way to deploy this Next.js app — and get your public demo link — is **Vercel** (free):
-
-1. Push your code to GitHub.
-2. Go to [vercel.com](https://vercel.com) and sign in with GitHub.
-3. Click **Add New → Project**, then import `real-time-vehicle-tracking-system`.
-4. Vercel auto-detects Next.js — just click **Deploy**.
-5. After ~1 minute you'll get a live URL like `https://real-time-vehicle-tracking-system.vercel.app`.
-6. Copy that URL into the **Live Demo** line near the top of this README.
+Run `pnpm test`, `pnpm typecheck` and `pnpm build` before deployment. Run `pnpm start` to check the production build locally. Service workers require HTTPS or localhost.
 
 ## 📁 Project Structure
 

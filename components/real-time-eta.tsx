@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -105,7 +106,7 @@ export function RealTimeETA({ stopId, routeId, title = "Live Arrivals" }: RealTi
         )}
 
         {predictions.length > 0
-          ? predictions
+          ? [...predictions]
               .sort((a, b) => a.estimatedArrival.getTime() - b.estimatedArrival.getTime())
               .map((prediction, index) => {
                 const delayStatus = getDelayStatus(prediction.delay)
@@ -135,7 +136,7 @@ export function RealTimeETA({ stopId, routeId, title = "Live Arrivals" }: RealTi
                     </div>
 
                     <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-3">
                         <div className="flex items-center gap-1">
                           <DelayIcon className={`h-3 w-3 ${delayStatus.color}`} />
                           <span className={delayStatus.color}>{delayStatus.text}</span>
@@ -157,8 +158,8 @@ export function RealTimeETA({ stopId, routeId, title = "Live Arrivals" }: RealTi
                             Live
                           </Badge>
                         )}
-                        <Button size="sm" variant="ghost" className="h-6 px-2">
-                          <Bell className="h-3 w-3" />
+                        <Button size="sm" variant="ghost" className="h-6 px-2" asChild>
+                          <Link href="/notifications" aria-label="Notification settings"><Bell className="h-3 w-3" /></Link>
                         </Button>
                       </div>
                     </div>

@@ -5,96 +5,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Search, MapPin, Clock, Users, Star } from "lucide-react"
+import { Search, MapPin, Clock, Star } from "lucide-react"
 
-const routes = [
-  {
-    id: "45A",
-    name: "City Center - Airport Express",
-    from: "City Center",
-    to: "Airport",
-    frequency: "15 min",
-    status: "running",
-    occupancy: "medium",
-    nextBus: "5 min",
-    isFavorite: true,
-  },
-  {
-    id: "12B",
-    name: "Railway Station - IT Park",
-    from: "Railway Station",
-    to: "IT Park",
-    frequency: "10 min",
-    status: "running",
-    occupancy: "high",
-    nextBus: "12 min",
-    isFavorite: false,
-  },
-  {
-    id: "78C",
-    name: "Bus Stand - University",
-    from: "Bus Stand",
-    to: "University",
-    frequency: "20 min",
-    status: "delayed",
-    occupancy: "low",
-    nextBus: "25 min",
-    isFavorite: true,
-  },
-  {
-    id: "33D",
-    name: "Hospital - Shopping Mall",
-    from: "Hospital",
-    to: "Shopping Mall",
-    frequency: "12 min",
-    status: "running",
-    occupancy: "medium",
-    nextBus: "8 min",
-    isFavorite: false,
-  },
-]
+import Link from "next/link"
+import { useFavorites } from "@/hooks/use-favorites"
+import { searchRoutes } from "@/lib/route-data"
 
 export function RouteList() {
   const [searchTerm, setSearchTerm] = useState("")
   const [filter, setFilter] = useState<"all" | "favorites">("all")
-
-  const filteredRoutes = routes.filter((route) => {
-    const matchesSearch =
-      route.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      route.from.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      route.to.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      route.id.toLowerCase().includes(searchTerm.toLowerCase())
-
-    const matchesFilter = filter === "all" || (filter === "favorites" && route.isFavorite)
-
-    return matchesSearch && matchesFilter
-  })
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "running":
-        return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-300"
-      case "delayed":
-        return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-300"
-      case "stopped":
-        return "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-300"
-      default:
-        return "bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-300"
-    }
-  }
-
-  const getOccupancyColor = (occupancy: string) => {
-    switch (occupancy) {
-      case "low":
-        return "text-green-600"
-      case "medium":
-        return "text-yellow-600"
-      case "high":
-        return "text-red-600"
-      default:
-        return "text-gray-600"
-    }
-  }
+  const { favorites, toggle } = useFavorites("routes")
+  const filteredRoutes = searchRoutes(searchTerm).filter((route) => filter === "all" || favorites.includes(route.id))
 
   return (
     <Card>
@@ -133,37 +54,36 @@ export function RouteList() {
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-1">
                     <span className="font-semibold text-primary">{route.id}</span>
-                    <Badge className={getStatusColor(route.status)}>{route.status}</Badge>
-                    {route.isFavorite && <Star className="h-4 w-4 text-yellow-500 fill-current" />}
+                    <Badge variant="outline">{route.type}</Badge>
+                    <Button size="sm" variant="ghost" aria-label={`Favorite route ${route.id}`}
+                      aria-pressed={favorites.includes(route.id)} onClick={() => toggle(route.id)}>
+                      <Star className={favorites.includes(route.id) ? "text-yellow-500 fill-current" : ""} />
+                    </Button>
                   </div>
                   <h3 className="font-medium text-sm mb-1">{route.name}</h3>
                   <div className="text-xs text-muted-foreground flex items-center gap-1">
                     <MapPin className="h-3 w-3" />
-                    {route.from} → {route.to}
+                    {route.stops[0].name} → {route.stops[route.stops.length - 1].name}
                   </div>
                 </div>
                 <div className="text-right space-y-1">
-                  <div className="text-xs text-muted-foreground">Next bus</div>
+                  <div className="text-xs text-muted-foreground">Duration</div>
                   <div className="text-sm font-medium text-primary flex items-center gap-1">
                     <Clock className="h-3 w-3" />
-                    {route.nextBus}
+                    {route.estimatedDuration} min
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs">
-                <div className="flex items-center gap-4">
-                  <span className="text-muted-foreground">Frequency: {route.frequency}</span>
-                  <div className="flex items-center gap-1">
-                    <Users className={`h-3 w-3 ${getOccupancyColor(route.occupancy)}`} />
-                    <span className={getOccupancyColor(route.occupancy)}>{route.occupancy} occupancy</span>
-                  </div>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-muted-foreground">Every {route.frequency} minutes · ₹{route.fare}</span>
                 <div className="flex gap-2">
-                  <Button size="sm" variant="outline">
-                    View Route
+                  <Button size="sm" variant="outline" asChild>
+                    <Link href={`/routes?route=${route.id}#details`}>View Route</Link>
                   </Button>
-                  <Button size="sm">Track Live</Button>
+                  <Button size="sm" asChild>
+                    <Link href={`/live-tracking?route=${route.id}`}>Track Live</Link>
+                  </Button>
                 </div>
               </div>
             </div>

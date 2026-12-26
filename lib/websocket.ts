@@ -7,20 +7,29 @@ export class BusTrackingWebSocket {
   private reconnectDelay = 1000
   private listeners: Map<string, Set<(data: any) => void>> = new Map()
 
-  constructor(private url = "ws://localhost:8000/ws/buses") {}
+  private reconnectTimer?: ReturnType<typeof setTimeout>
+
+  constructor(private url = process.env.NEXT_PUBLIC_TRACKING_WS_URL) {}
 
   connect(): Promise<void> {
+    const url = this.url
+    if (!url) return Promise.reject(new Error("No tracking socket configured"))
+    clearTimeout(this.reconnectTimer)
     return new Promise((resolve, reject) => {
       try {
-        this.ws = new WebSocket(this.url)
+        const socket = new WebSocket(url)
+        this.ws = socket
 
-        this.ws.onopen = () => {
+        socket.onopen = () => {
+          if (socket !== this.ws) return
+          this.emit("connection", true)
           console.log("WebSocket connected")
           this.reconnectAttempts = 0
           resolve()
         }
 
-        this.ws.onmessage = (event) => {
+        socket.onmessage = (event) => {
+          if (socket !== this.ws) return
           try {
             const data = JSON.parse(event.data)
             this.handleMessage(data)
@@ -29,12 +38,17 @@ export class BusTrackingWebSocket {
           }
         }
 
-        this.ws.onclose = () => {
-          console.log("WebSocket disconnected")
+        socket.onclose = () => {
+          if (socket !== this.ws) return
+          this.ws = null
+          this.emit("connection", false)
+          reject(new Error("Socket closed"))
+
           this.handleReconnect()
         }
 
-        this.ws.onerror = (error) => {
+        socket.onerror = (error) => {
+          if (socket !== this.ws) return
           console.error("WebSocket error:", error)
           reject(error)
         }
@@ -72,7 +86,7 @@ export class BusTrackingWebSocket {
 
       console.log(`Attempting to reconnect in ${delay}ms (attempt ${this.reconnectAttempts})`)
 
-      setTimeout(() => {
+      this.reconnectTimer = setTimeout(() => {
         this.connect().catch(console.error)
       }, delay)
     } else {
@@ -110,6 +124,8 @@ export class BusTrackingWebSocket {
   }
 
   disconnect() {
+    clearTimeout(this.reconnectTimer)
+    this.reconnectAttempts = 0
     if (this.ws) {
       this.ws.close()
       this.ws = null

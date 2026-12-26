@@ -1,117 +1,66 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
+import type { Map as LeafletMap, Marker, LayerGroup } from "leaflet"
+import type { BusPosition } from "@/lib/real-time-api"
+import "leaflet.markercluster/dist/MarkerCluster.css"
+import "leaflet.markercluster/dist/MarkerCluster.Default.css"
 
-interface MapClusterProps {
-  map: any
-  buses: any[]
-  onBusClick?: (busId: string) => void
-}
-
-export function MapCluster({ map, buses, onBusClick }: MapClusterProps) {
-  const markersRef = useRef<Map<string, any>>(new Map())
-  const clusterGroupRef = useRef<any>(null)
+export function MapCluster({ map, buses }: { map: LeafletMap; buses: BusPosition[] }) {
+  const [layers, setLayers] = useState<{ L: typeof import("leaflet"); group: LayerGroup } | null>(null)
+  const markers = useRef(new Map<string, Marker>())
 
   useEffect(() => {
-    if (!map || typeof window === "undefined") return
-
-    // Dynamic import for marker clustering
-    import("leaflet.markercluster")
-      .then(() => {
-        const L = (window as any).L
-
-        if (!clusterGroupRef.current) {
-          clusterGroupRef.current = L.markerClusterGroup({
-            chunkedLoading: true,
-            spiderfyOnMaxZoom: true,
-            showCoverageOnHover: false,
-            zoomToBoundsOnClick: true,
-            maxClusterRadius: 50,
-          })
-          map.addLayer(clusterGroupRef.current)
-        }
-      })
-      .catch(() => {
-        // Fallback without clustering if library fails to load
-        console.log("Marker clustering not available, using regular markers")
-      })
+    let disposed = false
+    let group: LayerGroup | undefined
+    const current = markers.current
+    async function init() {
+      const L = await import("leaflet")
+      const clustering = await import("leaflet.markercluster").catch(() => null)
+      if (disposed) return
+      group = clustering && typeof L.markerClusterGroup === "function"
+        ? L.markerClusterGroup({ maxClusterRadius: 50, showCoverageOnHover: false })
+        : L.layerGroup()
+      group.addTo(map)
+      setLayers({ L, group })
+    }
+    void init()
+    return () => {
+      disposed = true
+      if (group && map.hasLayer(group)) map.removeLayer(group)
+      current.clear()
+    }
   }, [map])
 
   useEffect(() => {
-    if (!map || typeof window === "undefined") return
-
-    const L = (window as any).L
-    const currentMarkers = markersRef.current
-    const clusterGroup = clusterGroupRef.current
-
-    // Remove markers that are no longer in the buses array
-    const currentBusIds = new Set(buses.map((bus) => bus.id))
-    for (const [busId, marker] of currentMarkers.entries()) {
-      if (!currentBusIds.has(busId)) {
-        if (clusterGroup) {
-          clusterGroup.removeLayer(marker)
-        } else {
-          map.removeLayer(marker)
-        }
-        currentMarkers.delete(busId)
+    if (!layers) return
+    const { L, group } = layers
+    const ids = new Set(buses.map((bus) => bus.busId))
+    for (const [id, marker] of markers.current) {
+      if (!ids.has(id)) {
+        group.removeLayer(marker)
+        markers.current.delete(id)
       }
     }
-
-    // Add or update markers for current buses
-    buses.forEach((bus) => {
-      const existingMarker = currentMarkers.get(bus.id)
-
-      if (existingMarker) {
-        // Update existing marker position
-        existingMarker.setLatLng([bus.lat, bus.lng])
-
-        // Update popup content
-        existingMarker.setPopupContent(`
-          <div class="bus-popup">
-            <h3 class="font-semibold">${bus.id}</h3>
-            <p class="text-sm">Route: ${bus.route}</p>
-            <p class="text-sm">Status: ${bus.status}</p>
-            <p class="text-sm">Speed: ${bus.speed} km/h</p>
-            <p class="text-sm">Occupancy: ${bus.occupancy}</p>
-          </div>
-        `)
+    for (const bus of buses) {
+      const point: [number, number] = [bus.lat, bus.lng]
+      const label = document.createElement("div")
+      label.className = "bus-marker " + bus.status
+      label.textContent = bus.routeId
+      const icon = L.divIcon({ html: label, className: "bus-icon", iconSize: [36, 28] })
+      const info = document.createElement("div")
+      info.className = "bus-popup"
+      info.textContent = `${bus.busId} · Route ${bus.routeId} · ${bus.status} · ${bus.speed} km/h · ${bus.occupancy} occupancy`
+      const existing = markers.current.get(bus.busId)
+      if (existing) {
+        existing.setLatLng(point).setIcon(icon).setPopupContent(info)
       } else {
-        // Create new marker
-        const busIcon = L.divIcon({
-          html: `<div class="bus-marker ${bus.status}">
-                   <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                     <path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/>
-                   </svg>
-                 </div>`,
-          className: "bus-icon",
-          iconSize: [30, 30],
-          iconAnchor: [15, 15],
-        })
-
-        const marker = L.marker([bus.lat, bus.lng], { icon: busIcon }).bindPopup(`
-            <div class="bus-popup">
-              <h3 class="font-semibold">${bus.id}</h3>
-              <p class="text-sm">Route: ${bus.route}</p>
-              <p class="text-sm">Status: ${bus.status}</p>
-              <p class="text-sm">Speed: ${bus.speed} km/h</p>
-              <p class="text-sm">Occupancy: ${bus.occupancy}</p>
-            </div>
-          `)
-
-        marker.on("click", () => {
-          onBusClick?.(bus.id)
-        })
-
-        if (clusterGroup) {
-          clusterGroup.addLayer(marker)
-        } else {
-          marker.addTo(map)
-        }
-
-        currentMarkers.set(bus.id, marker)
+        const marker = L.marker(point, { icon, title: bus.busId }).bindPopup(info)
+        group.addLayer(marker)
+        markers.current.set(bus.busId, marker)
       }
-    })
-  }, [map, buses, onBusClick])
+    }
+  }, [buses, layers])
 
   return null
 }

@@ -3,29 +3,21 @@
 import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { Bell, BellOff, Smartphone, AlertTriangle, CheckCircle } from "lucide-react"
-import {
-  pushNotificationManager,
-  triggerBusArrivalNotification,
-  triggerServiceAlertNotification,
-} from "@/lib/push-notifications"
+import { pushNotificationManager } from "@/lib/push-notifications"
+import { readPreferences } from "@/lib/notification-settings"
 
 export function NotificationSetup() {
+  const pushConfigured = Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim())
   const [permission, setPermission] = useState<NotificationPermission>("default")
   const [isSubscribed, setIsSubscribed] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
-  const [preferences, setPreferences] = useState({
-    busArrivals: true,
-    serviceAlerts: true,
-    routeChanges: false,
-    maintenance: false,
-  })
+  const [testStatus, setTestStatus] = useState("")
 
   useEffect(() => {
-    checkNotificationStatus()
+    checkNotificationStatus().catch(() => setIsSubscribed(false))
   }, [])
 
   const checkNotificationStatus = async () => {
@@ -51,18 +43,18 @@ export function NotificationSetup() {
         throw new Error("Failed to create push subscription")
       }
 
+      const preferences = readPreferences()
       const saved = await pushNotificationManager.saveSubscriptionToServer(subscription, {
         routeIds: ["45A", "12B"], // Demo routes
         stopIds: ["stop_001", "stop_002"], // Demo stops
         alertTypes: Object.entries(preferences)
-          .filter(([_, enabled]) => enabled)
+          .filter(([name, enabled]) => enabled && name !== "sound" && name !== "vibration")
           .map(([type, _]) => type),
       })
 
-      if (saved) {
-        setIsSubscribed(true)
-        setPermission("granted")
-      }
+      if (!saved) throw new Error("Could not save notification settings")
+      setIsSubscribed(true)
+      setPermission("granted")
     } catch (error) {
       console.error("Failed to enable notifications:", error)
       alert("Failed to enable notifications. Please try again.")
@@ -75,7 +67,7 @@ export function NotificationSetup() {
     setIsLoading(true)
 
     try {
-      await pushNotificationManager.unsubscribe()
+      if (!(await pushNotificationManager.unsubscribe())) throw new Error("Subscription is still active")
       await pushNotificationManager.removeSubscriptionFromServer()
       setIsSubscribed(false)
     } catch (error) {
@@ -85,28 +77,28 @@ export function NotificationSetup() {
     }
   }
 
-  const handlePreferenceChange = (key: string, value: boolean) => {
-    setPreferences((prev) => ({ ...prev, [key]: value }))
-  }
-
-  const testNotification = () => {
-    if (preferences.busArrivals) {
-      triggerBusArrivalNotification("45A", "City Center", 3)
-    }
-
-    if (preferences.serviceAlerts) {
-      setTimeout(() => {
-        triggerServiceAlertNotification("Route Delay", "Traffic congestion causing 10-minute delays on Route 12B", [
-          "12B",
-        ])
-      }, 2000)
+  async function testNotification() {
+    const settings = readPreferences()
+    const samples = [
+      { enabled: settings.busArrivals, title: "Arrival", body: "Bus 45A is approaching City Center." },
+      { enabled: settings.serviceAlerts, title: "Delay", body: "Bus 12B is delayed by eight minutes." },
+      { enabled: settings.routeChanges, title: "Route update", body: "Route 78C has a timetable update." },
+      { enabled: settings.maintenance, title: "Maintenance", body: "Example maintenance notice." },
+    ].filter((item) => item.enabled)
+    try {
+      for (const sample of samples) {
+        await pushNotificationManager.showLocalNotification({ title: "Demo • " + sample.title, body: sample.body })
+      }
+      setTestStatus(samples.length ? "Test notifications sent." : "Choose an alert type and save your settings first.")
+    } catch {
+      setTestStatus("Your browser could not show the test notifications.")
     }
   }
 
   const getPermissionStatus = () => {
     switch (permission) {
       case "granted":
-        return { icon: CheckCircle, color: "text-green-600", text: "Enabled" }
+        return { icon: CheckCircle, color: "text-green-600", text: isSubscribed ? "Enabled" : "Allowed" }
       case "denied":
         return { icon: BellOff, color: "text-red-600", text: "Blocked" }
       default:
@@ -148,10 +140,10 @@ export function NotificationSetup() {
           <div className="flex items-center justify-between">
             <div>
               <Label className="text-sm font-medium">Enable Push Notifications</Label>
-              <p className="text-xs text-muted-foreground">Get real-time alerts about your buses</p>
+              <p className="text-xs text-muted-foreground">{pushConfigured ? "Try local example alerts on this device" : "Web Push is not configured for this demo."}</p>
             </div>
             {!isSubscribed ? (
-              <Button onClick={handleEnableNotifications} disabled={isLoading || permission === "denied"} size="sm">
+              <Button onClick={handleEnableNotifications} disabled={!pushConfigured || isLoading || permission === "denied"} size="sm">
                 {isLoading ? "Enabling..." : "Enable"}
               </Button>
             ) : (
@@ -163,61 +155,12 @@ export function NotificationSetup() {
 
           {isSubscribed && (
             <>
-              <div className="border-t pt-4 space-y-4">
-                <h4 className="font-medium text-sm">Notification Preferences</h4>
-
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label className="text-sm">Bus Arrivals</Label>
-                      <p className="text-xs text-muted-foreground">Alerts when your bus is approaching</p>
-                    </div>
-                    <Switch
-                      checked={preferences.busArrivals}
-                      onCheckedChange={(checked) => handlePreferenceChange("busArrivals", checked)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label className="text-sm">Service Alerts</Label>
-                      <p className="text-xs text-muted-foreground">Delays, cancellations, and disruptions</p>
-                    </div>
-                    <Switch
-                      checked={preferences.serviceAlerts}
-                      onCheckedChange={(checked) => handlePreferenceChange("serviceAlerts", checked)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label className="text-sm">Route Changes</Label>
-                      <p className="text-xs text-muted-foreground">New routes and schedule updates</p>
-                    </div>
-                    <Switch
-                      checked={preferences.routeChanges}
-                      onCheckedChange={(checked) => handlePreferenceChange("routeChanges", checked)}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label className="text-sm">Maintenance Alerts</Label>
-                      <p className="text-xs text-muted-foreground">Planned maintenance and service updates</p>
-                    </div>
-                    <Switch
-                      checked={preferences.maintenance}
-                      onCheckedChange={(checked) => handlePreferenceChange("maintenance", checked)}
-                    />
-                  </div>
-                </div>
-              </div>
-
               <div className="border-t pt-4">
                 <Button onClick={testNotification} variant="outline" size="sm" className="w-full bg-transparent">
                   <Smartphone className="h-4 w-4 mr-2" />
                   Test Notifications
                 </Button>
+                {testStatus && <p role="status">{testStatus}</p>}
               </div>
             </>
           )}

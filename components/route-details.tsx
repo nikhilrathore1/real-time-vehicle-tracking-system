@@ -3,36 +3,31 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { MapPin, Star, Bell } from "lucide-react"
+import { MapPin, Star } from "lucide-react"
+import Link from "next/link"
+import type { Route } from "@/lib/route-data"
+import { useFavorites } from "@/hooks/use-favorites"
 
-const routeInfo = {
-  id: "45A",
-  name: "City Center - Airport Express",
-  frequency: "15 min",
-  operatingHours: "5:00 AM - 11:00 PM",
-  fare: "₹25",
-  distance: "18.5 km",
-  stops: [
-    { name: "City Center", time: "5:00 AM", isActive: true },
-    { name: "Shopping Mall", time: "5:08 AM", isActive: false },
-    { name: "Hospital", time: "5:15 AM", isActive: false },
-    { name: "IT Park", time: "5:25 AM", isActive: false },
-    { name: "Airport Terminal 1", time: "5:35 AM", isActive: false },
-    { name: "Airport Terminal 2", time: "5:40 AM", isActive: false },
-  ],
+interface Props {
+  route: Route
+  selectedStop: string | null
+  onSelect: (stopId: string) => void
 }
 
-export function RouteDetails() {
+export function RouteDetails({ route, selectedStop, onSelect }: Props) {
+  const { favorites, toggle } = useFavorites("routes")
+  const favorite = favorites.includes(route.id)
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="text-primary font-bold">{routeInfo.id}</span>
-            <span>{routeInfo.name}</span>
+            <span className="text-primary font-bold">{route.id}</span>
+            <span>{route.name}</span>
           </div>
-          <Button size="sm" variant="outline">
-            <Star className="h-4 w-4" />
+          <Button size="sm" variant="outline" aria-pressed={favorite}
+            aria-label="Favorite route" onClick={() => toggle(route.id)}>
+            <Star className={favorite ? "fill-current text-yellow-500" : ""} />
           </Button>
         </CardTitle>
       </CardHeader>
@@ -40,19 +35,19 @@ export function RouteDetails() {
         <div className="grid grid-cols-2 gap-4 text-sm">
           <div>
             <span className="text-muted-foreground">Frequency:</span>
-            <div className="font-medium">{routeInfo.frequency}</div>
+            <div className="font-medium">{route.frequency} min</div>
           </div>
           <div>
             <span className="text-muted-foreground">Operating Hours:</span>
-            <div className="font-medium">{routeInfo.operatingHours}</div>
+            <div className="font-medium">{route.operatingHours.start} - {route.operatingHours.end}</div>
           </div>
           <div>
             <span className="text-muted-foreground">Fare:</span>
-            <div className="font-medium">{routeInfo.fare}</div>
+            <div className="font-medium">₹{route.fare}</div>
           </div>
           <div>
             <span className="text-muted-foreground">Distance:</span>
-            <div className="font-medium">{routeInfo.distance}</div>
+            <div className="font-medium">{route.distance} km</div>
           </div>
         </div>
 
@@ -62,39 +57,27 @@ export function RouteDetails() {
             Bus Stops
           </h4>
           <div className="space-y-2 max-h-64 overflow-y-auto">
-            {routeInfo.stops.map((stop, index) => (
-              <div
-                key={index}
-                className={`flex items-center justify-between p-2 rounded-lg border ${
-                  stop.isActive ? "border-primary bg-primary/5" : "border-border"
-                }`}
+            {route.stops.map((stop, index) => (
+              <button
+                key={stop.id}
+                type="button"
+                aria-pressed={selectedStop === stop.id}
+                onClick={() => onSelect(stop.id)}
+                className="flex w-full items-center gap-3 text-left p-2 rounded-lg border hover:bg-muted aria-pressed:border-primary"
               >
-                <div className="flex items-center gap-3">
-                  <div className={`w-2 h-2 rounded-full ${stop.isActive ? "bg-primary" : "bg-muted-foreground"}`} />
-                  <div>
-                    <div className="font-medium text-sm">{stop.name}</div>
-                    <div className="text-xs text-muted-foreground">{stop.time}</div>
-                  </div>
-                </div>
-                <div className="flex gap-1">
-                  {stop.isActive && (
-                    <Badge variant="secondary" className="text-xs">
-                      Next
-                    </Badge>
-                  )}
-                  <Button size="sm" variant="ghost">
-                    <Bell className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
+                <Badge variant="outline">{index + 1}</Badge>
+                <span className="font-medium text-sm">{stop.name}</span>
+              </button>
             ))}
           </div>
         </div>
 
         <div className="flex gap-2">
-          <Button className="flex-1">Track Live</Button>
-          <Button variant="outline" className="flex-1 bg-transparent">
-            Set Alerts
+          <Button className="flex-1" asChild>
+            <Link href={`/live-tracking?route=${route.id}`}>Track Live</Link>
+          </Button>
+          <Button variant="outline" className="flex-1 bg-transparent" asChild>
+            <Link href="/notifications">Alerts</Link>
           </Button>
         </div>
       </CardContent>
