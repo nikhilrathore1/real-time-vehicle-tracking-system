@@ -36,7 +36,7 @@ export default function OfflinePage() {
                   <Clock className="h-5 w-5 text-primary mt-0.5" />
                   <div>
                     <h3 className="font-medium">Cached Route Information</h3>
-                    <p className="text-sm text-muted-foreground">View previously loaded route details and schedules</p>
+                    <p className="text-sm text-muted-foreground">Cached schedules may be out of date. Live data and map tiles require a connection.</p>
                   </div>
                 </div>
 
@@ -44,19 +44,11 @@ export default function OfflinePage() {
                   <MapPin className="h-5 w-5 text-primary mt-0.5" />
                   <div>
                     <h3 className="font-medium">Saved Favorites</h3>
-                    <p className="text-sm text-muted-foreground">Access your favorite routes and stops</p>
+                    <p className="text-sm text-muted-foreground">Route favorites are saved in this browser.</p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 border rounded-lg">
-                  <RefreshCw className="h-5 w-5 text-primary mt-0.5" />
-                  <div>
-                    <h3 className="font-medium">Auto-Sync</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Changes will sync automatically when connection is restored
-                    </p>
-                  </div>
-                </div>
+                <a href="/routes" className="text-primary underline">Open cached routes</a>
               </div>
             </CardContent>
           </Card>

@@ -12,7 +12,7 @@ export default function HomePage() {
           <h1 className="text-3xl font-bold text-foreground text-balance">
             Welcome to Real Time Vehicle Tracking System
           </h1>
-          <p className="text-muted-foreground text-pretty">Track your vehicles in real-time and never miss your ride</p>
+          <p className="text-muted-foreground text-pretty">Explore sample routes, bus positions and schedules for Pune.</p>
         </div>
 
         <CitySelector />

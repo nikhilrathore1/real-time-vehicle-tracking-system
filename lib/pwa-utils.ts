@@ -52,7 +52,7 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
 }
 
 export const subscribeToPushNotifications = async (registration: ServiceWorkerRegistration | null) => {
-  if (!registration) {
+  if (!registration || !process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()) {
     console.warn("Cannot subscribe to push notifications: Service Worker not available")
     return null
   }
@@ -64,7 +64,7 @@ export const subscribeToPushNotifications = async (registration: ServiceWorkerRe
     })
 
     // Send subscription to server
-    await fetch("/api/push-subscribe", {
+    const response = await fetch("/api/push-subscribe", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -72,6 +72,7 @@ export const subscribeToPushNotifications = async (registration: ServiceWorkerRe
       body: JSON.stringify(subscription),
     })
 
+    if (!response.ok) throw new Error("Failed to save push subscription")
     return subscription
   } catch (error) {
     console.error("Failed to subscribe to push notifications:", error)

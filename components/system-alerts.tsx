@@ -1,5 +1,6 @@
 "use client"
 
+import type { RouteData } from "./route-management"
 import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -53,7 +54,29 @@ const mockAlerts: Alert[] = [
   },
 ]
 
-export function SystemAlerts() {
+export function SystemAlerts({ routes }: { routes: RouteData[] }) {
+  function createAlert(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const title = String(data.get("alertTitle")).trim()
+    const description = String(data.get("alertDescription")).trim()
+    if (!title || !description || !data.get("severity")) {
+      setError("Enter a title, description and severity.")
+      return
+    }
+    setAlerts([{
+      id: crypto.randomUUID(), title, description,
+      severity: data.get("severity") as Alert["severity"],
+      status: "active",
+      route: data.get("route")?.toString(),
+      location: data.get("location")?.toString().trim(),
+      timestamp: new Date().toLocaleString(),
+    }, ...alerts])
+    setIsAddDialogOpen(false)
+    setError("")
+  }
+
+  const [error, setError] = useState("")
   const [alerts, setAlerts] = useState<Alert[]>(mockAlerts)
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
 
@@ -86,31 +109,31 @@ export function SystemAlerts() {
           <h2 className="text-2xl font-bold">System Alerts</h2>
           <p className="text-muted-foreground">Monitor and manage service alerts</p>
         </div>
-        <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <Dialog open={isAddDialogOpen} onOpenChange={(open) => { setError(""); setIsAddDialogOpen(open) }}>
           <DialogTrigger asChild>
             <Button className="gap-2">
               <Plus className="h-4 w-4" />
               Create Alert
             </Button>
           </DialogTrigger>
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Create System Alert</DialogTitle>
             </DialogHeader>
-            <div className="space-y-4">
+            <form className="space-y-4" onSubmit={createAlert}>
               <div className="space-y-2">
                 <Label htmlFor="alertTitle">Alert Title</Label>
-                <Input id="alertTitle" placeholder="Brief alert description" />
+                <Input id="alertTitle" name="alertTitle" required placeholder="Brief alert description" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="alertDescription">Description</Label>
-                <Textarea id="alertDescription" placeholder="Detailed alert information" />
+                <Textarea id="alertDescription" name="alertDescription" required placeholder="Detailed alert information" />
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="severity">Severity</Label>
-                  <Select>
-                    <SelectTrigger>
+                  <Select name="severity" required>
+                    <SelectTrigger id="severity">
                       <SelectValue placeholder="Select severity" />
                     </SelectTrigger>
                     <SelectContent>
@@ -122,25 +145,24 @@ export function SystemAlerts() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label htmlFor="route">Affected Route (Optional)</Label>
-                  <Select>
-                    <SelectTrigger>
+                  <Label htmlFor="alertRoute">Affected Route (Optional)</Label>
+                  <Select name="route">
+                    <SelectTrigger id="alertRoute">
                       <SelectValue placeholder="Select route" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="15A">Route 15A</SelectItem>
-                      <SelectItem value="22B">Route 22B</SelectItem>
-                      <SelectItem value="8C">Route 8C</SelectItem>
+                      {routes.map(({ code }) => <SelectItem key={code} value={code}>Route {code}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="location">Location (Optional)</Label>
-                <Input id="location" placeholder="Specific location" />
+                <Input id="location" name="location" placeholder="Specific location" />
               </div>
-              <Button className="w-full">Create Alert</Button>
-            </div>
+              {error && <p role="alert">{error}</p>}
+              <Button type="submit" className="w-full">Create Alert</Button>
+            </form>
           </DialogContent>
         </Dialog>
       </div>

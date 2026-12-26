@@ -2,15 +2,15 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { Star, Clock, MapPin, Bell } from "lucide-react"
+import { Star, MapPin, Bell } from "lucide-react"
 
-const favoriteRoutes = [
-  { id: "1", name: "Route 45A", from: "City Center", to: "Airport", nextBus: "5 min" },
-  { id: "2", name: "Route 12B", from: "Railway Station", to: "IT Park", nextBus: "12 min" },
-  { id: "3", name: "Route 78C", from: "Bus Stand", to: "University", nextBus: "8 min" },
-]
+import Link from "next/link"
+import { useFavorites } from "@/hooks/use-favorites"
+import { mockRoutes } from "@/lib/route-data"
 
 export function QuickAccess() {
+  const { favorites } = useFavorites("routes")
+  const favoriteRoutes = mockRoutes.filter((route) => favorites.includes(route.id))
   return (
     <Card>
       <CardHeader>
@@ -27,22 +27,17 @@ export function QuickAccess() {
               className="flex items-center justify-between p-3 rounded-lg border border-border hover:bg-muted/50 transition-colors"
             >
               <div className="flex-1">
-                <div className="font-medium text-sm">{route.name}</div>
+                <Link className="font-medium text-sm hover:underline" href={`/routes?route=${route.id}#details`}>
+                  Route {route.id}
+                </Link>
                 <div className="text-xs text-muted-foreground flex items-center gap-1">
                   <MapPin className="h-3 w-3" />
-                  {route.from} → {route.to}
+                  {route.stops[0].name} → {route.stops[route.stops.length - 1].name}
                 </div>
               </div>
               <div className="flex items-center gap-2">
-                <div className="text-right">
-                  <div className="text-xs text-muted-foreground">Next bus</div>
-                  <div className="text-sm font-medium text-primary flex items-center gap-1">
-                    <Clock className="h-3 w-3" />
-                    {route.nextBus}
-                  </div>
-                </div>
-                <Button size="sm" variant="ghost">
-                  <Bell className="h-4 w-4" />
+                <Button size="sm" variant="ghost" asChild>
+                  <Link href="/notifications" aria-label="Notification settings"><Bell className="h-4 w-4" /></Link>
                 </Button>
               </div>
             </div>

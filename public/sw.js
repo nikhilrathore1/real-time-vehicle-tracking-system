@@ -1,149 +1,66 @@
-const CACHE_NAME = "vehicle-tracker-v1"
-const STATIC_CACHE = "vehicle-tracker-static-v1"
-const DYNAMIC_CACHE = "vehicle-tracker-dynamic-v1"
+const CACHE_NAME = "vehicle-tracker-public-v2"
+const PAGES = ["/", "/routes", "/offline"]
+const ASSETS = ["/manifest.json", "/icon-192x192.jpg", "/icon-512x512.jpg"]
 
-// Assets to cache immediately
-const STATIC_ASSETS = [
-  "/",
-  "/live-tracking",
-  "/routes",
-  "/notifications",
-  "/offline",
-  "/manifest.json",
-  "/icon-192x192.jpg",
-  "/icon-512x512.jpg",
-  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
-  "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
-]
-
-// API endpoints to cache
-const API_CACHE_PATTERNS = [/\/api\/routes/, /\/api\/buses/, /\/api\/stops/]
-
-// Install event - cache static assets
 self.addEventListener("install", (event) => {
-  console.log("[SW] Installing service worker")
-  event.waitUntil(
-    caches
-      .open(STATIC_CACHE)
-      .then((cache) => {
-        console.log("[SW] Caching static assets")
-        return cache.addAll(STATIC_ASSETS)
-      })
-      .then(() => {
-        console.log("[SW] Static assets cached")
-        return self.skipWaiting()
-      }),
-  )
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME)
+    await cache.addAll([...PAGES, ...ASSETS])
+    // The app shell needs its hashed Next.js scripts and styles even on the first offline visit.
+    const resources = new Set()
+    for (const page of PAGES) {
+      const html = await (await cache.match(page)).text()
+      for (const [, path] of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+\.(?:js|css))"/g)) {
+        resources.add(path)
+      }
+    }
+    await cache.addAll([...resources])
+    await self.skipWaiting()
+  })())
 })
 
-// Activate event - clean up old caches
 self.addEventListener("activate", (event) => {
-  console.log("[SW] Activating service worker")
-  event.waitUntil(
-    caches
-      .keys()
-      .then((cacheNames) => {
-        return Promise.all(
-          cacheNames.map((cacheName) => {
-            if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE) {
-              console.log("[SW] Deleting old cache:", cacheName)
-              return caches.delete(cacheName)
-            }
-          }),
-        )
-      })
-      .then(() => {
-        console.log("[SW] Service worker activated")
-        return self.clients.claim()
-      }),
-  )
+  event.waitUntil((async () => {
+    const names = await caches.keys()
+    await Promise.all(names.filter((name) => /^vehicle-tracker-(?:public|static|dynamic)-v\d+$/.test(name) && name !== CACHE_NAME)
+      .map((name) => caches.delete(name)))
+    await self.clients.claim()
+  })())
 })
 
-// Fetch event - serve from cache with network fallback
+async function servePage(request, path) {
+  try {
+    const response = await fetch(request)
+    if (response.ok && PAGES.includes(path) && response.headers.get("content-type")?.includes("text/html")) {
+      const copy = response.clone()
+      await caches.open(CACHE_NAME).then((cache) => cache.put(path, copy)).catch(() => {})
+    }
+    return response
+  } catch {
+    const cache = await caches.open(CACHE_NAME)
+    const cached = PAGES.includes(path) && await cache.match(path)
+    return cached || await cache.match("/offline") || await cache.match("/") ||
+      new Response("Offline. Reconnect and reload this page.", { status: 503 })
+  }
+}
+
+async function serveAsset(request) {
+  const cache = await caches.open(CACHE_NAME)
+  const cached = await cache.match(request)
+  if (cached) return cached
+  const response = await fetch(request)
+  if (response.status === 200) await cache.put(request, response.clone()).catch(() => {})
+  return response
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event
   const url = new URL(request.url)
-
-  // Handle API requests with network-first strategy
-  if (API_CACHE_PATTERNS.some((pattern) => pattern.test(url.pathname))) {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          // Clone response before caching
-          const responseClone = response.clone()
-          caches.open(DYNAMIC_CACHE).then((cache) => {
-            cache.put(request, responseClone)
-          })
-          return response
-        })
-        .catch(() => {
-          // Fallback to cache if network fails
-          return caches.match(request).then((cachedResponse) => {
-            if (cachedResponse) {
-              return cachedResponse
-            }
-            // Return offline data if available
-            return new Response(
-              JSON.stringify({
-                error: "Offline",
-                message: "No cached data available",
-              }),
-              {
-                headers: { "Content-Type": "application/json" },
-              },
-            )
-          })
-        }),
-    )
-    return
-  }
-
-  // Handle navigation requests
+  if (request.method !== "GET" || url.origin !== self.location.origin) return
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(() => {
-        // Serve offline page for navigation requests when offline
-        return caches.match("/offline") || caches.match("/")
-      }),
-    )
-    return
-  }
-
-  // Handle other requests with cache-first strategy
-  event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse
-      }
-
-      return fetch(request).then((response) => {
-        // Don't cache non-successful responses
-        if (!response || response.status !== 200 || response.type !== "basic") {
-          return response
-        }
-
-        // Clone response before caching
-        const responseClone = response.clone()
-        caches.open(DYNAMIC_CACHE).then((cache) => {
-          cache.put(request, responseClone)
-        })
-
-        return response
-      })
-    }),
-  )
-})
-
-// Background sync for offline actions
-self.addEventListener("sync", (event) => {
-  console.log("[SW] Background sync triggered:", event.tag)
-
-  if (event.tag === "background-sync-notifications") {
-    event.waitUntil(syncNotifications())
-  }
-
-  if (event.tag === "background-sync-favorites") {
-    event.waitUntil(syncFavorites())
+    event.respondWith(servePage(request, url.pathname))
+  } else if (url.pathname.startsWith("/_next/static/") || ASSETS.includes(url.pathname)) {
+    event.respondWith(serveAsset(request))
   }
 })
 
@@ -183,68 +100,7 @@ self.addEventListener("notificationclick", (event) => {
 
   event.notification.close()
 
-  if (event.action === "explore") {
+  if (!event.action || event.action === "explore" || event.action === "view") {
     event.waitUntil(clients.openWindow("/live-tracking"))
   }
 })
-
-// Helper functions for background sync
-async function syncNotifications() {
-  try {
-    // Sync pending notifications with server
-    const pendingNotifications = await getStoredNotifications()
-    for (const notification of pendingNotifications) {
-      await sendNotificationToServer(notification)
-    }
-    await clearStoredNotifications()
-  } catch (error) {
-    console.error("[SW] Failed to sync notifications:", error)
-  }
-}
-
-async function syncFavorites() {
-  try {
-    // Sync favorite routes with server
-    const pendingFavorites = await getStoredFavorites()
-    for (const favorite of pendingFavorites) {
-      await sendFavoriteToServer(favorite)
-    }
-    await clearStoredFavorites()
-  } catch (error) {
-    console.error("[SW] Failed to sync favorites:", error)
-  }
-}
-
-async function getStoredNotifications() {
-  // Implementation would retrieve from IndexedDB
-  return []
-}
-
-async function sendNotificationToServer(notification) {
-  // Implementation would send to server
-  return fetch("/api/notifications", {
-    method: "POST",
-    body: JSON.stringify(notification),
-  })
-}
-
-async function clearStoredNotifications() {
-  // Implementation would clear IndexedDB
-}
-
-async function getStoredFavorites() {
-  // Implementation would retrieve from IndexedDB
-  return []
-}
-
-async function sendFavoriteToServer(favorite) {
-  // Implementation would send to server
-  return fetch("/api/favorites", {
-    method: "POST",
-    body: JSON.stringify(favorite),
-  })
-}
-
-async function clearStoredFavorites() {
-  // Implementation would clear IndexedDB
-}

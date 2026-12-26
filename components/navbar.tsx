@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { Menu, Bus, MapPin, Route, Bell, Settings } from "lucide-react"
 
 export function Navbar() {
@@ -52,6 +52,7 @@ export function Navbar() {
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-[300px] sm:w-[400px]">
+              <SheetTitle className="sr-only">Navigation</SheetTitle>
               <div className="flex flex-col space-y-4 mt-6">
                 {navItems.map((item) => {
                   const Icon = item.icon

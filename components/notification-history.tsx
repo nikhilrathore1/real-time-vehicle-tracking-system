@@ -5,7 +5,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Bell, Clock, AlertTriangle, Info, CheckCircle } from "lucide-react"
 
-const notifications = [
+import { useState } from "react"
+
+const samples = [
   {
     id: 1,
     type: "arrival",
@@ -45,6 +47,11 @@ const notifications = [
 ]
 
 export function NotificationHistory() {
+  const [notifications, setNotifications] = useState(samples)
+  function markRead(id?: number) {
+    setNotifications((items) => items.map((item) => !id || item.id === id ? { ...item, read: true } : item))
+  }
+
   const getTypeColor = (type: string) => {
     switch (type) {
       case "arrival":
@@ -61,12 +68,12 @@ export function NotificationHistory() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center justify-between">
+        <CardTitle className="flex flex-wrap gap-2 items-center justify-between">
           <div className="flex items-center gap-2">
             <Bell className="h-5 w-5 text-primary" />
             Recent Notifications
           </div>
-          <Button size="sm" variant="outline">
+          <Button size="sm" variant="outline" onClick={() => markRead()} disabled={notifications.every((item) => item.read)}>
             Mark All Read
           </Button>
         </CardTitle>
@@ -103,7 +110,7 @@ export function NotificationHistory() {
                       {notification.time}
                     </div>
                     {!notification.read && (
-                      <Button size="sm" variant="ghost" className="text-xs">
+                      <Button size="sm" variant="ghost" className="text-xs" onClick={() => markRead(notification.id)}>
                         Mark Read
                       </Button>
                     )}

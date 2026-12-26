@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import Link from "next/link"
+import { useState, useEffect } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Clock, Calendar, ArrowRight, Bell } from "lucide-react"
-import type { Route, RouteSchedule } from "@/lib/route-data"
+import { getDepartures, type Route, type RouteSchedule } from "@/lib/route-data"
 
 interface RouteScheduleProps {
   route: Route
@@ -14,37 +15,6 @@ interface RouteScheduleProps {
 
 export function RouteScheduleComponent({ route }: RouteScheduleProps) {
   const [selectedDirection, setSelectedDirection] = useState<"forward" | "backward">("forward")
-
-  const generateTimeSlots = (schedule: RouteSchedule) => {
-    const slots = []
-    const start = new Date(`2024-01-01 ${schedule.departureTime}`)
-    const end = new Date(`2024-01-01 ${route.operatingHours.end}`)
-
-    const current = new Date(start)
-    while (current <= end) {
-      slots.push(
-        current.toLocaleTimeString("en-US", {
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: false,
-        }),
-      )
-      current.setMinutes(current.getMinutes() + schedule.frequency)
-    }
-
-    return slots
-  }
-
-  const getCurrentTimeSlot = (timeSlots: string[]) => {
-    const now = new Date()
-    const currentTime = now.toLocaleTimeString("en-US", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    })
-
-    return timeSlots.findIndex((slot) => slot > currentTime)
-  }
 
   const forwardSchedule = route.schedules.find((s) => s.direction === "forward")
   const backwardSchedule = route.schedules.find((s) => s.direction === "backward")
@@ -75,8 +45,6 @@ export function RouteScheduleComponent({ route }: RouteScheduleProps) {
               <ScheduleContent
                 schedule={forwardSchedule}
                 route={route}
-                generateTimeSlots={generateTimeSlots}
-                getCurrentTimeSlot={getCurrentTimeSlot}
               />
             ) : (
               <div className="text-center py-6 text-muted-foreground">
@@ -91,8 +59,6 @@ export function RouteScheduleComponent({ route }: RouteScheduleProps) {
               <ScheduleContent
                 schedule={backwardSchedule}
                 route={route}
-                generateTimeSlots={generateTimeSlots}
-                getCurrentTimeSlot={getCurrentTimeSlot}
               />
             ) : (
               <div className="text-center py-6 text-muted-foreground">
@@ -110,16 +76,24 @@ export function RouteScheduleComponent({ route }: RouteScheduleProps) {
 function ScheduleContent({
   schedule,
   route,
-  generateTimeSlots,
-  getCurrentTimeSlot,
 }: {
   schedule: RouteSchedule
   route: Route
-  generateTimeSlots: (schedule: RouteSchedule) => string[]
-  getCurrentTimeSlot: (timeSlots: string[]) => number
 }) {
-  const timeSlots = generateTimeSlots(schedule)
-  const currentSlotIndex = getCurrentTimeSlot(timeSlots)
+  const [now, setNow] = useState<Date | null>(null)
+  useEffect(() => {
+    setNow(new Date())
+    const timer = setInterval(() => setNow(new Date()), 30000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const zone = { timeZone: "Asia/Kolkata" }
+  const weekday = now?.toLocaleDateString("en-US", { ...zone, weekday: "long" }).toLowerCase()
+  const currentTime = now?.toLocaleTimeString("en-GB", { ...zone, hour: "2-digit", minute: "2-digit" })
+  const timeSlots = weekday && schedule.operatingDays.includes(weekday)
+    ? getDepartures(schedule, route.operatingHours.end)
+    : []
+  const currentSlotIndex = timeSlots.findIndex((slot) => currentTime && slot >= currentTime)
 
   return (
     <div className="space-y-4">
@@ -157,7 +131,9 @@ function ScheduleContent({
       </div>
 
       <div>
-        <h4 className="font-medium mb-3">Today's Departures</h4>
+        <h4 className="font-medium mb-3">Today’s departures (IST)</h4>
+        {now && timeSlots.length === 0 && <p className="text-sm">No service today.</p>}
+        {timeSlots.length > 0 && currentSlotIndex < 0 && <p className="text-sm">Service has ended for today.</p>}
         <div className="grid grid-cols-4 md:grid-cols-6 gap-2 max-h-48 overflow-y-auto">
           {timeSlots.map((time, index) => (
             <div
@@ -165,7 +141,7 @@ function ScheduleContent({
               className={`p-2 text-center text-xs rounded border ${
                 index === currentSlotIndex
                   ? "bg-primary text-primary-foreground border-primary"
-                  : index < currentSlotIndex
+                  : currentSlotIndex < 0 || index < currentSlotIndex
                     ? "bg-muted text-muted-foreground border-muted"
                     : "bg-background border-border hover:bg-muted/50"
               }`}
@@ -182,9 +158,8 @@ function ScheduleContent({
                 <p className="text-sm font-medium">Next Departure</p>
                 <p className="text-lg font-bold text-primary">{timeSlots[currentSlotIndex]}</p>
               </div>
-              <Button size="sm">
-                <Bell className="h-4 w-4 mr-1" />
-                Set Alert
+              <Button size="sm" asChild>
+                <Link href="/notifications"><Bell className="h-4 w-4 mr-1" />Alerts</Link>
               </Button>
             </div>
           </div>

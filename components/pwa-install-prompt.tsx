@@ -22,13 +22,15 @@ export function PWAInstallPrompt() {
       return
     }
 
+    let timer: ReturnType<typeof setTimeout>
     // Listen for beforeinstallprompt event
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault()
       setDeferredPrompt(e as BeforeInstallPromptEvent)
 
       // Show prompt after a delay to avoid being intrusive
-      setTimeout(() => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
         setShowPrompt(true)
       }, 30000) // Show after 30 seconds
     }
@@ -44,6 +46,7 @@ export function PWAInstallPrompt() {
     window.addEventListener("appinstalled", handleAppInstalled)
 
     return () => {
+      clearTimeout(timer)
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt)
       window.removeEventListener("appinstalled", handleAppInstalled)
     }

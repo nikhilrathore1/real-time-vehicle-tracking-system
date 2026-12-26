@@ -11,24 +11,17 @@ export function useWebSocket() {
   useEffect(() => {
     const ws = wsRef.current
 
-    const connectWebSocket = async () => {
-      try {
-        await ws.connect()
-        setIsConnected(true)
-        setError(null)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "WebSocket connection failed")
-        setIsConnected(false)
-      }
-    }
-
-    // Try to connect, but don't fail if WebSocket server is not available
-    connectWebSocket().catch(() => {
-      // Silently handle connection failure for demo purposes
-      console.log("WebSocket server not available, using mock data")
+    let active = true
+    ws.on("connection", (connected: boolean) => {
+      setIsConnected(connected)
+      setError(connected ? null : "Connection lost. Retrying…")
+    })
+    ws.connect().catch(() => {
+      if (active) setError("Live updates unavailable")
     })
 
     return () => {
+      active = false
       ws.disconnect()
     }
   }, [])

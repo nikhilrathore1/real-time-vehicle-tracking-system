@@ -4,143 +4,138 @@ import { useEffect, useRef, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Map, Navigation, Layers } from "lucide-react"
+import { Map as MapIcon, Navigation } from "lucide-react"
+import type { Map as LeafletMap, Marker } from "leaflet"
+import type { Route } from "@/lib/route-data"
 
-// Mock route data
-const routeData = {
-  id: "45A",
-  name: "City Center - Airport Express",
-  coordinates: [
-    [18.5204, 73.8567], // City Center
-    [18.5234, 73.8587], // Shopping Mall
-    [18.5264, 73.8607], // Hospital
-    [18.5294, 73.8627], // IT Park
-    [18.5324, 73.8647], // Airport Terminal 1
-    [18.5354, 73.8667], // Airport Terminal 2
-  ],
-  stops: [
-    { name: "City Center", lat: 18.5204, lng: 73.8567, order: 1 },
-    { name: "Shopping Mall", lat: 18.5234, lng: 73.8587, order: 2 },
-    { name: "Hospital", lat: 18.5264, lng: 73.8607, order: 3 },
-    { name: "IT Park", lat: 18.5294, lng: 73.8627, order: 4 },
-    { name: "Airport Terminal 1", lat: 18.5324, lng: 73.8647, order: 5 },
-    { name: "Airport Terminal 2", lat: 18.5354, lng: 73.8667, order: 6 },
-  ],
+interface Props {
+  route: Route
+  selectedStop: string | null
+  onSelect: (stopId: string) => void
 }
 
-export function RouteMap() {
+export function RouteMap({ route, selectedStop, onSelect }: Props) {
   const mapRef = useRef<HTMLDivElement>(null)
-  const [map, setMap] = useState<any>(null)
-  const [selectedStop, setSelectedStop] = useState<string | null>(null)
+  const [unavailable, setUnavailable] = useState(false)
+  const markers = useRef(new Map<string, Marker>())
+  const [map, setMap] = useState<LeafletMap | null>(null)
 
   useEffect(() => {
-    if (typeof window !== "undefined" && mapRef.current && !map) {
-      import("leaflet").then((L) => {
-        // Initialize map centered on route
-        const mapInstance = L.map(mapRef.current!).setView([18.5279, 73.8607], 12)
+    const container = mapRef.current
+    if (!container) return
+    let disposed = false
+    let instance: LeafletMap | undefined
+    const stops = markers.current
+    import("leaflet").then((L) => {
+      if (disposed) return
+      const mapInstance = L.map(container)
+      instance = mapInstance
 
-        // Add OpenStreetMap tiles
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: "© OpenStreetMap contributors",
-        }).addTo(mapInstance)
+      // Add OpenStreetMap tiles
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap contributors",
+      }).addTo(mapInstance)
 
-        // Draw route line
-        const routeLine = L.polyline(routeData.coordinates, {
-          color: "#059669",
-          weight: 4,
-          opacity: 0.8,
-          smoothFactor: 1,
-        }).addTo(mapInstance)
+      // Draw route line
+      const routeLine = L.polyline(route.coordinates, {
+        color: route.color,
+        weight: 4,
+        opacity: 0.8,
+        smoothFactor: 1,
+      }).addTo(mapInstance)
 
-        // Fit map to route bounds
-        mapInstance.fitBounds(routeLine.getBounds(), { padding: [20, 20] })
+      // Fit map to route bounds
+      mapInstance.fitBounds(routeLine.getBounds(), { padding: [20, 20] })
 
-        // Add stop markers
-        routeData.stops.forEach((stop, index) => {
-          const isFirst = index === 0
-          const isLast = index === routeData.stops.length - 1
+      // Add stop markers
+      route.stops.forEach((stop, index) => {
+        const isFirst = index === 0
+        const isLast = index === route.stops.length - 1
 
-          const stopIcon = L.divIcon({
-            html: `<div class="stop-marker ${isFirst ? "first" : isLast ? "last" : "middle"}">
-                     <div class="stop-number">${stop.order}</div>
-                   </div>`,
-            className: "stop-icon",
-            iconSize: [24, 24],
-            iconAnchor: [12, 12],
-          })
-
-          const marker = L.marker([stop.lat, stop.lng], { icon: stopIcon })
-            .addTo(mapInstance)
-            .bindPopup(`
-              <div class="stop-popup">
-                <h3 class="font-semibold">${stop.name}</h3>
-                <p class="text-sm">Stop ${stop.order} of ${routeData.stops.length}</p>
-                <p class="text-sm">Route: ${routeData.id}</p>
-              </div>
-            `)
-
-          marker.on("click", () => {
-            setSelectedStop(stop.name)
-          })
+        const stopIcon = L.divIcon({
+          html: `<div class="stop-marker ${isFirst ? "first" : isLast ? "last" : "middle"}">
+                   <div class="stop-number">${index + 1}</div>
+                 </div>`,
+          className: "stop-icon",
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
         })
 
-        // Add direction arrows along the route
-        const arrowIcon = L.divIcon({
-          html: `<div class="route-arrow">→</div>`,
-          className: "arrow-icon",
-          iconSize: [16, 16],
-          iconAnchor: [8, 8],
-        })
+        const marker = L.marker([stop.lat, stop.lng], { icon: stopIcon })
+          .addTo(mapInstance)
+          .bindPopup(`
+            <div class="stop-popup">
+              <h3 class="font-semibold">${stop.name}</h3>
+              <p class="text-sm">Stop ${index + 1} of ${route.stops.length}</p>
+              <p class="text-sm">Route: ${route.id}</p>
+            </div>
+          `)
 
-        // Add arrows at intervals along the route
-        for (let i = 0; i < routeData.coordinates.length - 1; i++) {
-          const start = routeData.coordinates[i]
-          const end = routeData.coordinates[i + 1]
-          const midLat = (start[0] + end[0]) / 2
-          const midLng = (start[1] + end[1]) / 2
-
-          L.marker([midLat, midLng], { icon: arrowIcon }).addTo(mapInstance)
-        }
-
-        setMap(mapInstance)
+        stops.set(stop.id, marker)
+        marker.on("click", () => onSelect(stop.id))
       })
-    }
+
+      // Add direction arrows along the route
+      const arrowIcon = L.divIcon({
+        html: `<div class="route-arrow">→</div>`,
+        className: "arrow-icon",
+        iconSize: [16, 16],
+        iconAnchor: [8, 8],
+      })
+
+      // Add arrows at intervals along the route
+      for (let i = 0; i < route.coordinates.length - 1; i++) {
+        const start = route.coordinates[i]
+        const end = route.coordinates[i + 1]
+        const midLat = (start[0] + end[0]) / 2
+        const midLng = (start[1] + end[1]) / 2
+
+        L.marker([midLat, midLng], { icon: arrowIcon, interactive: false, keyboard: false }).addTo(mapInstance)
+      }
+
+      setMap(mapInstance)
+    }).catch(() => {
+      if (!disposed) setUnavailable(true)
+    })
 
     return () => {
-      if (map) {
-        map.remove()
-      }
+      disposed = true
+      stops.clear()
+      instance?.remove()
     }
-  }, [map])
+  }, [route, onSelect])
+
+  useEffect(() => {
+    if (selectedStop && map) markers.current.get(selectedStop)?.openPopup()
+  }, [selectedStop, map])
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Map className="h-5 w-5 text-primary" />
+            <MapIcon className="h-5 w-5 text-primary" />
             Route Map
             <Badge variant="outline" className="text-xs">
-              {routeData.id}
+              {route.id}
             </Badge>
           </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline">
-              <Layers className="h-4 w-4" />
-            </Button>
-            <Button size="sm" variant="outline">
-              <Navigation className="h-4 w-4" />
-            </Button>
-          </div>
+          <Button size="sm" variant="outline" disabled={!map} aria-label="Show whole route"
+            onClick={() => map?.fitBounds(route.coordinates, { padding: [20, 20] })}>
+            <Navigation className="h-4 w-4" />
+          </Button>
         </CardTitle>
       </CardHeader>
       <CardContent className="p-0">
-        <div className="relative h-[400px] rounded-lg overflow-hidden">
+        <div id="route-map" className="relative isolate scroll-mt-20 h-[400px] rounded-lg overflow-hidden">
+          {unavailable && (
+            <p role="status" className="p-4">Map unavailable. You can still browse stops and schedules.</p>
+          )}
           <div ref={mapRef} className="w-full h-full" />
 
           {/* Route info overlay */}
-          <div className="absolute top-4 left-4 bg-background/90 backdrop-blur-sm rounded-lg p-3 text-xs z-[1000]">
-            <h4 className="font-medium mb-2">{routeData.name}</h4>
+          <div className="absolute top-4 right-4 pointer-events-none bg-background/90 backdrop-blur-sm rounded-lg p-3 text-xs z-[1000]">
+            <h4 className="font-medium mb-2">{route.name}</h4>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 bg-green-500 rounded-full"></div>
@@ -155,7 +150,7 @@ export function RouteMap() {
                 <span>End point</span>
               </div>
               <div className="flex items-center gap-2">
-                <div className="w-4 h-1 bg-primary"></div>
+                <div className="w-4 h-1" style={{ background: route.color }}></div>
                 <span>Route path</span>
               </div>
             </div>

@@ -8,7 +8,7 @@ import { AlertTriangle, Info, Construction, XCircle, Clock, RefreshCw, X } from 
 import { formatDistanceToNow } from "date-fns"
 import { useState } from "react"
 
-export function ServiceAlerts() {
+export function ServiceAlerts({ routeId }: { routeId?: string }) {
   const { alerts, loading, error, lastUpdated, refresh } = useServiceAlerts(true)
   const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set())
 
@@ -65,7 +65,9 @@ export function ServiceAlerts() {
     setDismissedAlerts((prev) => new Set([...prev, alertId]))
   }
 
-  const visibleAlerts = alerts.filter((alert) => !dismissedAlerts.has(alert.id))
+  const visibleAlerts = alerts.filter((alert) =>
+    !dismissedAlerts.has(alert.id) && (!routeId || !alert.affectedRoutes.length || alert.affectedRoutes.includes(routeId)),
+  )
 
   if (visibleAlerts.length === 0 && !loading && !error) {
     return null
@@ -127,7 +129,7 @@ export function ServiceAlerts() {
                       size="sm"
                       variant="ghost"
                       className="absolute top-2 right-2 h-6 w-6 p-0"
-                      onClick={() => dismissAlert(alert.id)}
+                      aria-label="Dismiss service alert" onClick={() => dismissAlert(alert.id)}
                     >
                       <X className="h-3 w-3" />
                     </Button>
@@ -138,7 +140,7 @@ export function ServiceAlerts() {
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
                           <h4 className="font-medium text-sm">{alert.title}</h4>
                           <Badge className={getSeverityColor(alert.severity)}>{alert.severity}</Badge>
                           <Badge className={getTypeColor(alert.type)}>{alert.type.replace("_", " ")}</Badge>

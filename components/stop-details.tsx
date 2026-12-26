@@ -1,22 +1,22 @@
 "use client"
 
-import { useState } from "react"
+import Link from "next/link"
+import { useFavorites } from "@/hooks/use-favorites"
+import { RealTimeETA } from "./real-time-eta"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { MapPin, Clock, Accessibility, Wifi, Armchair, Monitor, Home, Bell, Star, Navigation } from "lucide-react"
+import { MapPin, Accessibility, Wifi, Armchair, Monitor, Home, Bell, Star, Navigation } from "lucide-react"
 import type { BusStop } from "@/lib/route-data"
 
 interface StopDetailsProps {
   stop: BusStop
-  onNavigate?: () => void
-  onSetAlert?: () => void
-  onAddFavorite?: () => void
 }
 
-export function StopDetails({ stop, onNavigate, onSetAlert, onAddFavorite }: StopDetailsProps) {
-  const [isFavorite, setIsFavorite] = useState(false)
+export function StopDetails({ stop }: StopDetailsProps) {
+  const { favorites, toggle } = useFavorites("stops")
+  const isFavorite = favorites.includes(stop.id)
 
   const getAmenityIcon = (amenity: string) => {
     switch (amenity) {
@@ -56,11 +56,6 @@ export function StopDetails({ stop, onNavigate, onSetAlert, onAddFavorite }: Sto
     }
   }
 
-  const handleFavoriteToggle = () => {
-    setIsFavorite(!isFavorite)
-    onAddFavorite?.()
-  }
-
   return (
     <Card>
       <CardHeader>
@@ -70,11 +65,14 @@ export function StopDetails({ stop, onNavigate, onSetAlert, onAddFavorite }: Sto
             {stop.name}
           </div>
           <div className="flex gap-2">
-            <Button size="sm" variant={isFavorite ? "default" : "outline"} onClick={handleFavoriteToggle}>
+            <Button size="sm" variant={isFavorite ? "default" : "outline"} aria-label="Favorite stop" aria-pressed={isFavorite} onClick={() => toggle(stop.id)}>
               <Star className={`h-4 w-4 ${isFavorite ? "fill-current" : ""}`} />
             </Button>
-            <Button size="sm" variant="outline" onClick={onNavigate}>
-              <Navigation className="h-4 w-4" />
+            <Button size="sm" variant="outline" asChild>
+              <a href={`https://www.google.com/maps/dir/?api=1&destination=${stop.lat},${stop.lng}`}
+                target="_blank" rel="noopener noreferrer" aria-label="Directions to stop">
+                <Navigation className="h-4 w-4" />
+              </a>
             </Button>
           </div>
         </CardTitle>
@@ -117,31 +115,13 @@ export function StopDetails({ stop, onNavigate, onSetAlert, onAddFavorite }: Sto
 
         <Separator />
 
-        <div>
-          <h4 className="font-medium mb-3 flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            Live Arrivals
-          </h4>
-          <div className="space-y-2">
-            {stop.routes.map((routeId, index) => (
-              <div key={routeId} className="flex items-center justify-between p-2 rounded-lg border border-border">
-                <div className="flex items-center gap-2">
-                  <Badge variant="outline">{routeId}</Badge>
-                  <span className="text-sm">Next arrival</span>
-                </div>
-                <div className="text-sm font-medium text-primary">{Math.floor(Math.random() * 15) + 2} min</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex gap-2">
-          <Button className="flex-1" onClick={onSetAlert}>
-            <Bell className="h-4 w-4 mr-2" />
-            Set Alert
+        <RealTimeETA stopId={stop.id} title="Stop arrivals" />
+        <div className="flex flex-wrap gap-2">
+          <Button className="flex-1" asChild>
+            <Link href="/notifications"><Bell className="h-4 w-4" />Alerts</Link>
           </Button>
-          <Button variant="outline" className="flex-1 bg-transparent">
-            View on Map
+          <Button variant="outline" className="flex-1 bg-transparent" asChild>
+            <a href="#route-map">View on Map</a>
           </Button>
         </div>
       </CardContent>

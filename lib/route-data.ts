@@ -61,7 +61,7 @@ export const mockRoutes: Route[] = [
         name: "City Center",
         lat: 18.5204,
         lng: 73.8567,
-        routes: ["45A", "12B"],
+        routes: ["45A"],
         amenities: ["shelter", "seating", "digital_display"],
         accessibility: true,
       },
@@ -79,7 +79,7 @@ export const mockRoutes: Route[] = [
         name: "Hospital",
         lat: 18.5264,
         lng: 73.8607,
-        routes: ["45A", "78C"],
+        routes: ["45A"],
         amenities: ["shelter", "seating", "digital_display", "wheelchair_access"],
         accessibility: true,
       },
@@ -154,7 +154,7 @@ export const mockRoutes: Route[] = [
         name: "Railway Station",
         lat: 18.5104,
         lng: 73.8467,
-        routes: ["12B", "78C"],
+        routes: ["12B"],
         amenities: ["shelter", "seating", "digital_display", "ticket_counter"],
         accessibility: true,
       },
@@ -332,7 +332,7 @@ export function getRoutesByStop(stopId: string): Route[] {
 }
 
 export function searchRoutes(query: string): Route[] {
-  const lowercaseQuery = query.toLowerCase()
+  const lowercaseQuery = query.trim().toLowerCase()
   return mockRoutes.filter(
     (route) =>
       route.id.toLowerCase().includes(lowercaseQuery) ||
@@ -343,12 +343,29 @@ export function searchRoutes(query: string): Route[] {
 }
 
 export function findRoutesBetweenStops(fromStopName: string, toStopName: string): Route[] {
-  const lowercaseFrom = fromStopName.toLowerCase()
-  const lowercaseTo = toStopName.toLowerCase()
+  const from = fromStopName.trim().toLowerCase()
+  const to = toStopName.trim().toLowerCase()
+  if (!from || !to || from === to) return []
 
-  return mockRoutes.filter((route) => {
-    const hasFromStop = route.stops.some((stop) => stop.name.toLowerCase().includes(lowercaseFrom))
-    const hasToStop = route.stops.some((stop) => stop.name.toLowerCase().includes(lowercaseTo))
-    return hasFromStop && hasToStop
-  })
+  return mockRoutes.filter((route) => route.isActive && route.schedules.some((schedule) => {
+    if (!schedule.isActive) return false
+    const stops = schedule.direction === "forward" ? route.stops : [...route.stops].reverse()
+    const origin = stops.findIndex((stop) => stop.name.toLowerCase().includes(from))
+    return origin !== -1 && stops.slice(origin + 1).some((stop) => stop.name.toLowerCase().includes(to))
+  }))
+}
+
+// Use minutes since midnight to avoid the browser's locale-dependent date parser.
+export function getDepartures(schedule: RouteSchedule, endTime: string): string[] {
+  const toMinutes = (value: string) => {
+    const [hour, minute] = value.split(":").map(Number)
+    return hour * 60 + minute
+  }
+  const slots: string[] = []
+  if (!schedule.isActive || !Number.isInteger(schedule.frequency) || schedule.frequency <= 0) return slots
+  const end = toMinutes(endTime)
+  for (let t = toMinutes(schedule.departureTime); t <= end; t += schedule.frequency) {
+    slots.push(String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"))
+  }
+  return slots
 }

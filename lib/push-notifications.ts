@@ -1,5 +1,7 @@
 "use client"
 
+import { readPreferences } from "./notification-settings"
+
 export interface NotificationSubscription {
   id: string
   userId: string
@@ -67,6 +69,9 @@ class PushNotificationManager {
   }
 
   async subscribe(): Promise<PushSubscription | null> {
+    const vapidPublicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY?.trim()
+    if (!vapidPublicKey) return null
+
     if (!this.registration) {
       await this.initialize()
     }
@@ -81,9 +86,6 @@ class PushNotificationManager {
     }
 
     try {
-      // In a real app, you'd get this from your server
-      const vapidPublicKey = "BEl62iUYgUivxIkv69yViEuiBIa40HI80NM9f8HnKJuOmLWjMpS_7VnYkYdYWjAlBEhOcgLXyMhqYAioEGgrtQM"
-
       this.subscription = await this.registration.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: this.urlBase64ToUint8Array(vapidPublicKey),
@@ -97,13 +99,11 @@ class PushNotificationManager {
   }
 
   async unsubscribe(): Promise<boolean> {
-    if (!this.subscription) {
-      return true
-    }
-
     try {
-      const result = await this.subscription.unsubscribe()
-      this.subscription = null
+      const active = this.subscription ?? await this.getSubscription()
+      if (!active) return true
+      const result = await active.unsubscribe()
+      if (result) this.subscription = null
       return result
     } catch (error) {
       console.error("Push unsubscription failed:", error)
@@ -112,11 +112,10 @@ class PushNotificationManager {
   }
 
   async getSubscription(): Promise<PushSubscription | null> {
-    if (!this.registration) {
-      return null
-    }
-
-    return await this.registration.pushManager.getSubscription()
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null
+    this.registration ??= (await navigator.serviceWorker.getRegistration()) ?? null
+    this.subscription = await this.registration?.pushManager.getSubscription() ?? null
+    return this.subscription
   }
 
   async showLocalNotification(payload: PushNotificationPayload): Promise<void> {
@@ -124,15 +123,17 @@ class PushNotificationManager {
       return
     }
 
+    const preferences = readPreferences()
     await this.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: payload.icon || "/icon-192x192.png",
-      badge: payload.badge || "/icon-192x192.png",
+      icon: payload.icon || "/icon-192x192.jpg",
+      badge: payload.badge || "/icon-192x192.jpg",
       tag: payload.tag,
       data: payload.data,
       actions: payload.actions,
       requireInteraction: true,
-      vibrate: [200, 100, 200],
+      silent: !preferences.sound,
+      ...(preferences.sound ? { vibrate: preferences.vibration ? [200, 100, 200] : [] } : {}),
     })
   }
 
@@ -159,9 +160,6 @@ class PushNotificationManager {
     },
   ): Promise<boolean> {
     try {
-      // In a real app, send to your server
-      console.log("Saving subscription to server:", { subscription, preferences })
-
       // Store in localStorage for demo
       localStorage.setItem(
         "pushSubscription",

@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -40,11 +41,14 @@ export function CitySelector() {
           </SelectContent>
         </Select>
 
-        {selectedCity && (
+        {selectedCity && selectedCity !== "pune" && (
+          <p role="status" className="text-sm">Only the Pune demo has route data. Select Pune to explore it.</p>
+        )}
+        {selectedCity === "pune" && (
           <div className="flex gap-2">
-            <Button className="flex-1">View Routes</Button>
-            <Button variant="outline" className="flex-1 bg-transparent">
-              Live Tracking
+            <Button className="flex-1" asChild><Link href="/routes">View Routes</Link></Button>
+            <Button variant="outline" className="flex-1 bg-transparent" asChild>
+              <Link href="/live-tracking">Live Tracking</Link>
             </Button>
           </div>
         )}

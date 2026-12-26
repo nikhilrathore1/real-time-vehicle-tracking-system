@@ -1,158 +1,156 @@
 "use client"
 
-export interface ETAPrediction {
-  stopId: string
-  stopName: string
-  routeId: string
-  busId: string
-  estimatedArrival: Date
-  confidence: "high" | "medium" | "low"
-  delay: number // minutes
-  occupancy: "low" | "medium" | "high"
-  isRealTime: boolean
-}
+import { z } from "zod"
+import { mockRoutes } from "./route-data"
 
-export interface ServiceAlert {
-  id: string
-  type: "delay" | "cancellation" | "route_change" | "disruption" | "maintenance"
-  severity: "low" | "medium" | "high" | "critical"
-  title: string
-  description: string
-  affectedRoutes: string[]
-  affectedStops: string[]
-  startTime: Date
-  endTime?: Date
-  isActive: boolean
-  createdAt: Date
-}
+export const trackingApi = process.env.NEXT_PUBLIC_TRACKING_API_URL?.trim().replace(/\/$/, "")
 
-export interface BusPosition {
-  busId: string
-  routeId: string
-  lat: number
-  lng: number
-  heading: number
-  speed: number
-  timestamp: Date
-  nextStopId: string
-  distanceToNextStop: number
-  occupancy: "low" | "medium" | "high"
-  status: "running" | "delayed" | "stopped" | "off_route"
-}
+const occupancy = z.enum(["low", "medium", "high"])
+const instant = z.union([z.string(), z.number()]).pipe(z.coerce.date())
+const arrival = z.object({
+  stopId: z.string(),
+  stopName: z.string(),
+  routeId: z.string(),
+  busId: z.string(),
+  estimatedArrival: instant,
+  confidence: z.enum(["high", "medium", "low"]),
+  delay: z.number(),
+  occupancy,
+  isRealTime: z.boolean(),
+})
+
+const serviceAlert = z.object({
+  id: z.string(),
+  type: z.enum(["delay", "cancellation", "route_change", "disruption", "maintenance"]),
+  severity: z.enum(["low", "medium", "high", "critical"]),
+  title: z.string(),
+  description: z.string(),
+  affectedRoutes: z.array(z.string()),
+  affectedStops: z.array(z.string()),
+  startTime: instant,
+  endTime: instant.nullish(),
+  isActive: z.boolean(),
+  createdAt: instant,
+})
+
+const position = z.object({
+  busId: z.string(),
+  routeId: z.string(),
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  heading: z.number(),
+  speed: z.number(),
+  timestamp: instant,
+  nextStopId: z.string(),
+  distanceToNextStop: z.number(),
+  occupancy,
+  status: z.enum(["running", "delayed", "stopped", "off_route"]),
+})
+
+export type ETAPrediction = z.infer<typeof arrival>
+export type ServiceAlert = z.infer<typeof serviceAlert>
+export type BusPosition = z.infer<typeof position>
 
 class RealTimeAPI {
-  private baseUrl = "http://localhost:8000/api"
-  private cache = new Map<string, { data: any; timestamp: number; ttl: number }>()
+  private cache = new Map<string, { data: unknown; timestamp: number; ttl: number }>()
 
   private async fetchWithCache<T>(
     endpoint: string,
-    ttl = 30000, // 30 seconds default
+    schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+    ttl = 30000,
   ): Promise<T> {
     const cacheKey = endpoint
     const cached = this.cache.get(cacheKey)
 
     if (cached && Date.now() - cached.timestamp < cached.ttl) {
-      return cached.data
+      return cached.data as T
     }
 
-    try {
-      const response = await fetch(`${this.baseUrl}${endpoint}`)
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-      }
-
-      const data = await response.json()
-      this.cache.set(cacheKey, { data, timestamp: Date.now(), ttl })
-      return data
-    } catch (error) {
-      // Return mock data for development
-      return this.getMockData(endpoint) as T
-    }
+    // Never turn a real feed outage into fictitious vehicle positions.
+    if (!trackingApi) return this.getMockData(endpoint) as T
+    const response = await fetch(trackingApi + endpoint, { cache: "no-store" })
+    if (!response.ok) throw new Error(`Tracking service returned HTTP ${response.status}`)
+    const parsed = schema.safeParse(await response.json())
+    if (!parsed.success) throw new Error("The tracking service sent invalid data")
+    const data = parsed.data
+    this.cache.set(cacheKey, { data, timestamp: Date.now(), ttl })
+    return data
   }
 
-  private getMockData(endpoint: string): any {
-    if (endpoint.includes("/eta/")) {
-      return this.generateMockETA()
-    } else if (endpoint.includes("/alerts")) {
-      return this.generateMockAlerts()
-    } else if (endpoint.includes("/positions")) {
-      return this.generateMockPositions()
+  private getMockData(endpoint: string) {
+    if (endpoint === "/alerts") return this.generateMockAlerts()
+    const [, resource, filter, id] = endpoint.split("/")
+    const buses = this.generateMockPositions().filter((bus) => filter !== "route" || bus.routeId === id)
+    if (resource === "positions") {
+      return filter === "bus" ? buses.find((bus) => bus.busId === id) ?? null : buses
     }
-    return null
-  }
-
-  private generateMockETA(): ETAPrediction[] {
-    const stops = [
-      { id: "stop_001", name: "City Center" },
-      { id: "stop_002", name: "Shopping Mall" },
-      { id: "stop_003", name: "Hospital" },
-      { id: "stop_004", name: "IT Park" },
-    ]
-
-    const routes = ["45A", "12B", "78C"]
-
-    return stops.flatMap((stop) =>
-      routes.slice(0, Math.floor(Math.random() * 2) + 1).map((routeId) => ({
+    return buses.flatMap((bus) => {
+      const route = mockRoutes.find((entry) => entry.id === bus.routeId)!
+      const first = route.stops.findIndex((stop) => stop.id === bus.nextStopId)
+      return route.stops.map((stop, index): ETAPrediction => ({
         stopId: stop.id,
         stopName: stop.name,
-        routeId,
-        busId: `MH12AB${Math.floor(Math.random() * 9999)}`,
-        estimatedArrival: new Date(Date.now() + Math.random() * 1800000), // 0-30 minutes
-        confidence: ["high", "medium", "low"][Math.floor(Math.random() * 3)] as any,
-        delay: Math.floor(Math.random() * 10) - 2, // -2 to 8 minutes
-        occupancy: ["low", "medium", "high"][Math.floor(Math.random() * 3)] as any,
-        isRealTime: Math.random() > 0.3,
-      })),
-    )
+        routeId: route.id,
+        busId: bus.busId,
+        estimatedArrival: new Date(Date.now() + 60000 * (2 + ((index - first + route.stops.length) % route.stops.length) * 5)),
+        confidence: "medium",
+        delay: bus.status === "delayed" ? 8 : 0,
+        occupancy: bus.occupancy,
+        isRealTime: false,
+      })).filter((entry) => filter !== "stop" || entry.stopId === id)
+    })
   }
 
   private generateMockAlerts(): ServiceAlert[] {
-    const alertTypes = ["delay", "cancellation", "route_change", "disruption", "maintenance"] as const
-    const severities = ["low", "medium", "high", "critical"] as const
-
-    return Array.from({ length: Math.floor(Math.random() * 5) + 1 }, (_, i) => ({
-      id: `alert_${i + 1}`,
-      type: alertTypes[Math.floor(Math.random() * alertTypes.length)],
-      severity: severities[Math.floor(Math.random() * severities.length)],
-      title: `Service Alert ${i + 1}`,
-      description: "Traffic congestion causing delays on this route. Expected delay: 10-15 minutes.",
-      affectedRoutes: ["45A", "12B"].slice(0, Math.floor(Math.random() * 2) + 1),
-      affectedStops: ["stop_001", "stop_002"],
-      startTime: new Date(Date.now() - Math.random() * 3600000),
-      endTime: new Date(Date.now() + Math.random() * 7200000),
+    return [{
+      id: "demo-12B",
+      type: "delay",
+      severity: "medium",
+      title: "Sample delay on route 12B",
+      description: "The simulated bus is running eight minutes late.",
+      affectedRoutes: ["12B"],
+      affectedStops: ["stop_007"],
+      startTime: new Date(),
+      createdAt: new Date(),
       isActive: true,
-      createdAt: new Date(Date.now() - Math.random() * 3600000),
-    }))
+    }]
   }
 
   private generateMockPositions(): BusPosition[] {
-    const routes = ["45A", "12B", "78C"]
-
-    return Array.from({ length: Math.floor(Math.random() * 8) + 3 }, (_, i) => ({
-      busId: `MH12AB${1000 + i}`,
-      routeId: routes[Math.floor(Math.random() * routes.length)],
-      lat: 18.5204 + (Math.random() - 0.5) * 0.1,
-      lng: 73.8567 + (Math.random() - 0.5) * 0.1,
-      heading: Math.floor(Math.random() * 360),
-      speed: Math.floor(Math.random() * 50) + 10,
-      timestamp: new Date(),
-      nextStopId: `stop_${String(Math.floor(Math.random() * 6) + 1).padStart(3, "0")}`,
-      distanceToNextStop: Math.random() * 2000, // meters
-      occupancy: ["low", "medium", "high"][Math.floor(Math.random() * 3)] as any,
-      status: ["running", "delayed", "stopped"][Math.floor(Math.random() * 3)] as any,
-    }))
+    const now = Date.now()
+    return mockRoutes.map((route, index) => {
+      // Advance along the sample polyline. Keep the same vehicle ID across refreshes.
+      const progress = (now / 60000 + index) % (route.stops.length - 1)
+      const current = Math.floor(progress)
+      const from = route.stops[current]
+      const to = route.stops[current + 1]
+      const fraction = progress - current
+      return {
+        busId: ["MH12AB1234", "MH12CD5678", "MH12EF9012"][index] ?? route.id,
+        routeId: route.id,
+        lat: from.lat + (to.lat - from.lat) * fraction,
+        lng: from.lng + (to.lng - from.lng) * fraction,
+        heading: 45,
+        speed: route.id === "12B" ? 15 : 35,
+        timestamp: new Date(now),
+        nextStopId: to.id,
+        distanceToNextStop: Math.round((1 - fraction) * 400),
+        occupancy: route.id === "12B" ? "high" : "medium",
+        status: route.id === "12B" ? "delayed" : "running",
+      }
+    })
   }
 
   async getETAForStop(stopId: string): Promise<ETAPrediction[]> {
-    return this.fetchWithCache<ETAPrediction[]>(`/eta/stop/${stopId}`, 15000) // 15 seconds cache
+    return this.fetchWithCache<ETAPrediction[]>(`/eta/stop/${stopId}`, z.array(arrival), 15000) // 15 seconds cache
   }
 
   async getETAForRoute(routeId: string): Promise<ETAPrediction[]> {
-    return this.fetchWithCache<ETAPrediction[]>(`/eta/route/${routeId}`, 15000)
+    return this.fetchWithCache<ETAPrediction[]>(`/eta/route/${routeId}`, z.array(arrival), 15000)
   }
 
   async getServiceAlerts(): Promise<ServiceAlert[]> {
-    return this.fetchWithCache<ServiceAlert[]>("/alerts", 60000) // 1 minute cache
+    return this.fetchWithCache<ServiceAlert[]>("/alerts", z.array(serviceAlert), 60000) // 1 minute cache
   }
 
   async getActiveServiceAlerts(): Promise<ServiceAlert[]> {
@@ -162,12 +160,12 @@ class RealTimeAPI {
 
   async getBusPositions(routeId?: string): Promise<BusPosition[]> {
     const endpoint = routeId ? `/positions/route/${routeId}` : "/positions"
-    return this.fetchWithCache<BusPosition[]>(endpoint, 5000) // 5 seconds cache
+    return this.fetchWithCache<BusPosition[]>(endpoint, z.array(position), 5000) // 5 seconds cache
   }
 
   async getBusPosition(busId: string): Promise<BusPosition | null> {
     try {
-      return await this.fetchWithCache<BusPosition>(`/positions/bus/${busId}`, 5000)
+      return await this.fetchWithCache<BusPosition>(`/positions/bus/${busId}`, position, 5000)
     } catch {
       return null
     }

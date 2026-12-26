@@ -7,7 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BarChart, Users, Bus, Route, AlertTriangle, TrendingUp, LogOut } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth"
 import { BusManagement } from "./bus-management"
-import { RouteManagement } from "./route-management"
+import { RouteManagement, mockRoutes } from "./route-management"
 import { AnalyticsDashboard } from "./analytics-dashboard"
 import { SystemAlerts } from "./system-alerts"
 
@@ -44,6 +44,7 @@ const dashboardStats = [
 
 export function AdminDashboard() {
   const { auth, logout } = useAuth()
+  const [routes, setRoutes] = useState(mockRoutes)
   const [activeTab, setActiveTab] = useState("overview")
 
   const handleLogout = async () => {
@@ -63,8 +64,11 @@ export function AdminDashboard() {
         </Button>
       </div>
 
+      <p className="text-sm text-muted-foreground mb-4">
+        Demo workspace. Use sample data only. Changes reset when you leave the dashboard.
+      </p>
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-5">
+        <TabsList className="flex h-auto w-full flex-wrap sm:grid sm:grid-cols-5">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="buses">Fleet</TabsTrigger>
           <TabsTrigger value="routes">Routes</TabsTrigger>
@@ -133,20 +137,20 @@ export function AdminDashboard() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="buses">
-          <BusManagement />
+        <TabsContent value="buses" forceMount className="data-[state=inactive]:hidden">
+          <BusManagement routes={routes} />
         </TabsContent>
 
         <TabsContent value="routes">
-          <RouteManagement />
+          <RouteManagement routes={routes} setRoutes={setRoutes} />
         </TabsContent>
 
         <TabsContent value="analytics">
           <AnalyticsDashboard />
         </TabsContent>
 
-        <TabsContent value="alerts">
-          <SystemAlerts />
+        <TabsContent value="alerts" forceMount className="data-[state=inactive]:hidden">
+          <SystemAlerts routes={routes} />
         </TabsContent>
       </Tabs>
     </div>

@@ -1,36 +1,24 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
+import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Search, Filter, RouteIcon, Clock } from "lucide-react"
-import { searchRoutes, type Route, mockRoutes } from "@/lib/route-data"
+import { Search, RouteIcon, Clock } from "lucide-react"
+import { searchRoutes, mockRoutes } from "@/lib/route-data"
 import { RoutePlanner } from "./route-planner"
 
 export function RouteSearch() {
   const [searchTerm, setSearchTerm] = useState("")
-  const [searchResults, setSearchResults] = useState<Route[]>([])
-  const [isSearching, setIsSearching] = useState(false)
+  const [routeType, setRouteType] = useState("all")
   const [activeTab, setActiveTab] = useState("search")
-
-  useEffect(() => {
-    if (!searchTerm.trim()) {
-      setSearchResults([])
-      return
-    }
-
-    setIsSearching(true)
-    const timeoutId = setTimeout(() => {
-      const results = searchRoutes(searchTerm)
-      setSearchResults(results)
-      setIsSearching(false)
-    }, 300)
-
-    return () => clearTimeout(timeoutId)
-  }, [searchTerm])
+  const hasFilter = Boolean(searchTerm.trim()) || routeType !== "all"
+  const searchResults = hasFilter
+    ? searchRoutes(searchTerm).filter((route) => routeType === "all" || route.type === routeType)
+    : []
 
   const getRouteTypeColor = (type: string) => {
     switch (type) {
@@ -64,21 +52,17 @@ export function RouteSearch() {
             </div>
 
             <div className="flex gap-2">
-              <Button variant="outline" size="sm">
-                <Filter className="h-4 w-4 mr-2" />
-                Filters
-              </Button>
+              <select aria-label="Route type" className="text-sm border rounded px-2 py-1 bg-background"
+                value={routeType} onChange={(event) => setRouteType(event.target.value)}>
+                <option value="all">All types</option>
+                {Array.from(new Set(mockRoutes.map((route) => route.type))).map((type) => (
+                  <option key={type} value={type}>{type}</option>
+                ))}
+              </select>
               <Badge variant="outline" className="text-xs">
                 {mockRoutes.length} total routes
               </Badge>
             </div>
-
-            {isSearching && (
-              <div className="text-center py-4 text-muted-foreground">
-                <Search className="h-6 w-6 mx-auto mb-2 animate-pulse" />
-                <p className="text-sm">Searching routes...</p>
-              </div>
-            )}
 
             {searchResults.length > 0 && (
               <div className="space-y-3">
@@ -104,16 +88,18 @@ export function RouteSearch() {
                     <h3 className="font-medium text-sm mb-1">{route.name}</h3>
                     <p className="text-xs text-muted-foreground mb-2">{route.description}</p>
 
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap gap-2 items-center justify-between text-xs">
                       <div className="flex items-center gap-4">
                         <span className="text-muted-foreground">Frequency: Every {route.frequency} min</span>
                         <span className="text-muted-foreground">Fare: ₹{route.fare}</span>
                       </div>
                       <div className="flex gap-2">
-                        <Button size="sm" variant="outline">
-                          View Details
+                        <Button size="sm" variant="outline" asChild>
+                          <Link href={`/routes?route=${route.id}#details`}>View Details</Link>
                         </Button>
-                        <Button size="sm">Track Live</Button>
+                        <Button size="sm" asChild>
+                          <Link href={`/live-tracking?route=${route.id}`}>Track Live</Link>
+                        </Button>
                       </div>
                     </div>
                   </div>
@@ -121,15 +107,15 @@ export function RouteSearch() {
               </div>
             )}
 
-            {searchTerm && !isSearching && searchResults.length === 0 && (
+            {hasFilter && searchResults.length === 0 && (
               <div className="text-center py-8 text-muted-foreground">
                 <RouteIcon className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">No routes found for "{searchTerm}"</p>
+                <p className="text-sm">No matching routes</p>
                 <p className="text-xs">Try different keywords or check spelling</p>
               </div>
             )}
 
-            {!searchTerm && (
+            {!hasFilter && (
               <div className="space-y-3">
                 <h4 className="font-medium text-sm">Popular Routes</h4>
                 {mockRoutes.slice(0, 3).map((route) => (
@@ -142,8 +128,8 @@ export function RouteSearch() {
                         <span className="font-bold text-primary">{route.id}</span>
                         <span className="text-sm">{route.name}</span>
                       </div>
-                      <Button size="sm" variant="outline">
-                        View
+                      <Button size="sm" variant="outline" asChild>
+                        <Link href={`/routes?route=${route.id}#details`}>View</Link>
                       </Button>
                     </div>
                   </div>
